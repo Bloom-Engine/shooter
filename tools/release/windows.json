@@ -1,0 +1,17 @@
+{
+  "exeName": "BloomShooter",
+  "displayName": "Bloom Shooter",
+  "description": "A third-person shooter: hold five arenas against ten waves of alien creatures.",
+  "identityName": "Skelpo.BloomShooter",
+  "publisher": "CN=Skelpo GmbH, O=Skelpo GmbH, S=Nordrhein-Westfalen, C=DE, OID.2.5.4.15=Private Organization, OID.1.3.6.1.4.1.311.60.2.1.3=DE, SERIALNUMBER=HRB 8266",
+  "publisherDisplayName": "Skelpo GmbH",
+  "certThumbprint": "1C46526BF1B122EEAB3AFB594CA156FDC6C84DF5",
+  "signingProvider": "Google Cloud KMS Provider",
+  "signingKey": "projects/skelpo/locations/global/keyRings/code-signing/cryptoKeys/skelpo-codesign/cryptoKeyVersions/1",
+  "timestampUrl": "http://timestamp.sectigo.com",
+  "store": {
+    "identityName": "",
+    "publisher": "CN=<from Partner Center>",
+    "publisherDisplayName": ""
+  }
+}
