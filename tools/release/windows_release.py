@@ -121,7 +121,10 @@ def sign(paths):
     provider and the key version instead of /sha1, which fails with 'unsupported legacy key spec'.
     The provider signs with the gcloud application-default credentials: when they have expired
     signtool says 'No private key is available' after an oauth2 'invalid_grant'; run
-    `gcloud auth application-default login` and sign again."""
+    `gcloud auth application-default login` and sign again. The key container the Windows
+    certificate store names for this certificate (global/code-signing) is NOT the key it was issued
+    for ('private key does not match the public key'); windows.json names the right one
+    (europe-west3/code-signing-eu)."""
     thumb = os.environ.get("BLOOM_SIGN_THUMBPRINT", CONFIG["certThumbprint"])
     cer = DIST / "codesign.cer"
     ps = (f"$c = Get-Item Cert:\\CurrentUser\\My\\{thumb}; "

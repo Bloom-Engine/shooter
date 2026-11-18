@@ -7,7 +7,7 @@
   "publisherDisplayName": "Skelpo GmbH",
   "certThumbprint": "1C46526BF1B122EEAB3AFB594CA156FDC6C84DF5",
   "signingProvider": "Google Cloud KMS Provider",
-  "signingKey": "projects/skelpo/locations/global/keyRings/code-signing/cryptoKeys/skelpo-codesign/cryptoKeyVersions/1",
+  "signingKey": "projects/skelpo/locations/europe-west3/keyRings/code-signing-eu/cryptoKeys/skelpo-codesign/cryptoKeyVersions/1",
   "timestampUrl": "http://timestamp.sectigo.com",
   "store": {
     "identityName": "",
