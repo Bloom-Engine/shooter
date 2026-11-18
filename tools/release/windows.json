@@ -10,8 +10,10 @@
   "signingKey": "projects/skelpo/locations/europe-west3/keyRings/code-signing-eu/cryptoKeys/skelpo-codesign/cryptoKeyVersions/1",
   "timestampUrl": "http://timestamp.sectigo.com",
   "store": {
-    "identityName": "",
-    "publisher": "CN=<from Partner Center>",
-    "publisherDisplayName": ""
+    "identityName": "Skelpo.BloomShooter",
+    "publisher": "CN=3FD25A2E-9378-46A2-8093-0C62FD267774",
+    "publisherDisplayName": "Skelpo",
+    "packageFamilyName": "Skelpo.BloomShooter_z1w35djbjehsc",
+    "storeId": "9P1WZJT33HTP"
   }
 }
