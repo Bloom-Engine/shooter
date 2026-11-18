@@ -1,0 +1,59 @@
+{
+  "_comment": "Microsoft Store listing text, one block per language of the package (AppxManifest Resources). tools/release/msstore.py listing pushes it into the pending submission. Only claim what the game does.",
+  "en-us": {
+    "description": "Bloom Shooter is a third-person survival shooter. Hold your ground in five arenas against ten waves each of alien creatures that hunt by sight and sound.\n\nEvery arena has its own time of day and its own weather: an outdoor plaza in late-afternoon sun, a river ravine on a misty morning, a checkpoint at dusk, a quarry at an overcast noon, and Brood Hollow at night, where the tenth wave is the Matriarch herself.\n\nSeven kinds of creature, from fast Skitters to the hulking Colossus, two of them spitting from range. Some waves bring elites: larger, glowing red, tougher, and worth triple. Others ask more than survival: hold the ring at the relay, or destroy the nests before they breed you under.\n\nSix weapons, grenades and a rifle-butt strike. Earn credits in every run and spend them in the armoury on weapon upgrades between runs.\n\nOn first start the game measures your PC and picks the best graphics settings it can hold, and the settings let you change every one of them.",
+    "features": [
+      "Five arenas, ten waves each, every one at its own time of day",
+      "Seven alien creatures and a boss, the Matriarch",
+      "Elite creatures, hold-the-relay and destroy-the-nests waves",
+      "Six weapons, grenades and melee, with upgrades bought with the credits you earn",
+      "Graphics tuned to your PC on first start",
+      "Keyboard and mouse or gamepad, every key rebindable",
+      "Subtitles and colour palettes for red-green and blue-yellow colour blindness, plus high contrast",
+      "English, German, French and Spanish"
+    ],
+    "keywords": ["shooter", "third person", "survival", "aliens", "waves", "action", "arena"]
+  },
+  "de-de": {
+    "description": "Bloom Shooter ist ein Survival-Shooter in der dritten Person. Halte in fünf Arenen gegen je zehn Wellen außerirdischer Kreaturen stand, die nach Sicht und Gehör jagen.\n\nJede Arena hat ihre eigene Tageszeit und ihr eigenes Wetter: ein Platz im Freien in der späten Nachmittagssonne, eine Flussschlucht an einem nebligen Morgen, ein Checkpoint in der Dämmerung, ein Steinbruch an einem bedeckten Mittag und Brood Hollow bei Nacht, wo die zehnte Welle die Matriarchin selbst ist.\n\nSieben Arten von Kreaturen, von flinken Skittern bis zum gewaltigen Colossus, zwei davon spucken aus der Ferne. Manche Wellen bringen Eliten mit: größer, rot glühend, zäher und dreifach so viel wert. Andere verlangen mehr als Überleben: Halte den Ring am Relais oder zerstöre die Nester, bevor sie dich überrennen.\n\nSechs Waffen, Granaten und ein Kolbenschlag. Verdiene in jedem Lauf Credits und gib sie zwischen den Läufen in der Waffenkammer für Waffenverbesserungen aus.\n\nBeim ersten Start misst das Spiel deinen PC und wählt die besten Grafikeinstellungen, die er halten kann; in den Einstellungen lässt sich jede davon ändern.",
+    "features": [
+      "Fünf Arenen mit je zehn Wellen, jede zu ihrer eigenen Tageszeit",
+      "Sieben außerirdische Kreaturen und ein Boss, die Matriarchin",
+      "Elite-Kreaturen, Wellen zum Halten des Relais und zum Zerstören der Nester",
+      "Sechs Waffen, Granaten und Nahkampf, mit Verbesserungen für verdiente Credits",
+      "Grafik beim ersten Start auf deinen PC abgestimmt",
+      "Tastatur und Maus oder Gamepad, jede Taste frei belegbar",
+      "Untertitel und Farbpaletten für Rot-Grün- und Blau-Gelb-Schwäche sowie hoher Kontrast",
+      "Deutsch, Englisch, Französisch und Spanisch"
+    ],
+    "keywords": ["Shooter", "Third Person", "Survival", "Aliens", "Wellen", "Action", "Arena"]
+  },
+  "fr-fr": {
+    "description": "Bloom Shooter est un jeu de tir de survie à la troisième personne. Tenez bon dans cinq arènes face à dix vagues chacune de créatures extraterrestres qui chassent à la vue et à l'ouïe.\n\nChaque arène a son heure et sa météo : une place en plein air sous le soleil de fin d'après-midi, un ravin au bord d'une rivière par un matin brumeux, un poste de contrôle au crépuscule, une carrière sous un ciel couvert à midi, et Brood Hollow la nuit, où la dixième vague est la Matriarche elle-même.\n\nSept espèces de créatures, des Skitters rapides au massif Colossus, dont deux crachent à distance. Certaines vagues amènent des élites : plus grandes, rougeoyantes, plus résistantes, et qui rapportent le triple. D'autres exigent plus que survivre : tenez l'anneau au relais, ou détruisez les nids avant qu'ils ne vous submergent.\n\nSix armes, des grenades et un coup de crosse. Gagnez des crédits à chaque partie et dépensez-les à l'armurerie en améliorations d'armes entre deux parties.\n\nAu premier lancement, le jeu mesure votre PC et choisit les meilleurs réglages graphiques qu'il peut tenir ; chacun d'eux reste modifiable dans les options.",
+    "features": [
+      "Cinq arènes de dix vagues chacune, chacune à son heure de la journée",
+      "Sept créatures extraterrestres et un boss, la Matriarche",
+      "Créatures d'élite, vagues où tenir le relais et détruire les nids",
+      "Six armes, des grenades et le corps à corps, avec des améliorations achetées avec vos crédits",
+      "Graphismes adaptés à votre PC dès le premier lancement",
+      "Clavier et souris ou manette, toutes les touches réassignables",
+      "Sous-titres et palettes pour daltonisme rouge-vert et bleu-jaune, plus un contraste élevé",
+      "Français, anglais, allemand et espagnol"
+    ],
+    "keywords": ["tir", "troisième personne", "survie", "extraterrestres", "vagues", "action", "arène"]
+  },
+  "es-es": {
+    "description": "Bloom Shooter es un juego de disparos de supervivencia en tercera persona. Resiste en cinco arenas contra diez oleadas cada una de criaturas alienígenas que cazan por la vista y el oído.\n\nCada arena tiene su propia hora del día y su propio clima: una plaza al aire libre bajo el sol del atardecer, un barranco junto al río en una mañana de niebla, un puesto de control al anochecer, una cantera a un mediodía nublado y Brood Hollow de noche, donde la décima oleada es la propia Matriarca.\n\nSiete tipos de criaturas, desde los veloces Skitters hasta el enorme Colossus, dos de ellas escupen a distancia. Algunas oleadas traen élites: más grandes, con brillo rojo, más duras y que pagan el triple. Otras piden algo más que sobrevivir: defiende el anillo del repetidor o destruye los nidos antes de que te arrollen.\n\nSeis armas, granadas y un culatazo. Gana créditos en cada partida y gástalos en la armería en mejoras de armas entre partidas.\n\nAl primer inicio, el juego mide tu PC y elige la mejor configuración gráfica que puede mantener; puedes cambiar cada opción en los ajustes.",
+    "features": [
+      "Cinco arenas de diez oleadas cada una, cada una a su propia hora del día",
+      "Siete criaturas alienígenas y un jefe, la Matriarca",
+      "Criaturas de élite, oleadas de defender el repetidor y de destruir los nidos",
+      "Seis armas, granadas y cuerpo a cuerpo, con mejoras compradas con los créditos que ganas",
+      "Gráficos ajustados a tu PC desde el primer inicio",
+      "Teclado y ratón o mando, todas las teclas reasignables",
+      "Subtítulos y paletas para daltonismo rojo-verde y azul-amarillo, además de alto contraste",
+      "Español, inglés, alemán y francés"
+    ],
+    "keywords": ["disparos", "tercera persona", "supervivencia", "alienígenas", "oleadas", "acción", "arena"]
+  }
+}
