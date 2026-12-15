@@ -28,6 +28,8 @@ class BloomActivity : Activity() {
     private lateinit var surfaceView: SurfaceView
     private var nativeThread: Thread? = null
     private var surfaceReady = false
+    // The device check refused this device: the game never started (onCreate).
+    private var refused = false
     /** The surface is this fraction of the screen; the display hardware scales it up. */
     private var surfaceScale = 1.0f
     // The fixed surface size and view pixels -> surface pixels, per axis (onCreate).
@@ -55,6 +57,13 @@ class BloomActivity : Activity() {
 
         // Load the native library (compiled game + bloom engine).
         System.loadLibrary("bloom_shooter")
+
+        // A device Bloom cannot run on gets a screen that says so instead of the game
+        // (BloomDeviceCheck); nothing below runs then.
+        if (!BloomDeviceCheck.mayStart(this)) {
+            refused = true
+            return
+        }
 
         surfaceView = SurfaceView(this)
         surfaceView.isFocusable = true
@@ -171,7 +180,7 @@ class BloomActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        BloomGameBridge.nativeOnDestroy()
+        if (!refused) BloomGameBridge.nativeOnDestroy()
     }
 
     /**

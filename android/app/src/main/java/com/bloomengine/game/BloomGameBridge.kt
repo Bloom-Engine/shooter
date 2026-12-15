@@ -27,4 +27,7 @@ object BloomGameBridge {
     @JvmStatic external fun nativeIsLowTier(): Boolean
 
     @JvmStatic external fun nativeOnDestroy()
+
+    /** Before the game starts: null when it may, else what this device has (BloomDeviceCheck). */
+    @JvmStatic external fun nativeDeviceUnsupported(filesDir: String, build: String): String?
 }
