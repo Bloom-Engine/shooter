@@ -16,12 +16,14 @@ import {
   setMaterialParams, setMaterialProbeVisible, drawMeshWithMaterialInstanced,
 } from 'bloom';
 import { readFile } from 'bloom/core';
+import { REAL, realSource } from './realism';
 import {
   createTextureArrayFromFiles, setMaterialTextureArray,
   TEXTURE_ARRAY_ALBEDO, TEX_ARRAY_FORMAT_SRGB,
 } from 'bloom/models';
 import * as W from './world-runtime';
 import { terrainHeightAt } from './terrain';
+import { shadeAt } from './shade';
 import { SMALL_GPU } from './input';
 import { lowTier } from './tier';
 
@@ -153,6 +155,75 @@ function buildFern(): any {
   return mvUpload();
 }
 
+// The single tufts side by side in the two scanned grass pictures: left, right, foot (v).
+const TUFT_GRASS = [0.00, 0.34, 0.985, 0.34, 0.47, 0.90, 0.47, 0.72, 0.915, 0.71, 1.00, 0.88];
+const TUFT_TALL = [0.00, 0.22, 1.0, 0.22, 0.45, 0.95, 0.45, 0.62, 1.0, 0.62, 0.78, 1.0, 0.76, 1.00, 1.0];
+
+/// A clump of grass as separate tufts, each a small card of its own turned its own way. (Three
+/// crossed cards of the whole picture read as a star on open ground.) `w`, `h`: the whole picture.
+function buildTufts(slice: number, cols: number[], ncols: number, cards: number, w: number, h: number, spread: number): any {
+  mvReset();
+  let ts = 0x3d2c7 + slice * 977;
+  for (let c = 0; c < cards; c++) {
+    ts = (ts * 16807) % 2147483647; const q1 = ts / 0x7fffffff;
+    ts = (ts * 16807) % 2147483647; const q2 = ts / 0x7fffffff;
+    ts = (ts * 16807) % 2147483647; const q3 = ts / 0x7fffffff;
+    const k = (c % ncols) * 3;
+    const u0 = cols[k], u1 = cols[k + 1], v1 = cols[k + 2];
+    const at = c * 2.39996 + q1, r = spread * Math.sqrt((c + 0.3) / cards);
+    const px = Math.cos(at) * r, pz = Math.sin(at) * r;
+    const yaw = q2 * 3.14159, dx = Math.cos(yaw), dz = Math.sin(yaw);
+    const size = (1.12 - 0.45 * r / spread) * (0.8 + q3 * 0.4);
+    const hw = (u1 - u0) * w * 0.5 * size, hh = h * v1 * size;
+    const lx = Math.cos(at) * hh * 0.28 * r / spread, lz = Math.sin(at) * hh * 0.28 * r / spread;   // outer tufts lean out
+    const nx = Math.cos(at) * 0.35, nz = Math.sin(at) * 0.35;
+    const b = MS[0];
+    mvVert(px - dx * hw, 0, pz - dz * hw, nx, 0.9, nz, 0, slice, u0, v1);
+    mvVert(px + dx * hw, 0, pz + dz * hw, nx, 0.9, nz, 0, slice, u1, v1);
+    mvVert(px + dx * hw + lx, hh, pz + dz * hw + lz, nx, 0.9, nz, 1, slice, u1, 0);
+    mvVert(px - dx * hw + lx, hh, pz - dz * hw + lz, nx, 0.9, nz, 1, slice, u0, 0);
+    mvQuad(b, b + 1, b + 2, b + 3);
+  }
+  return mvUpload();
+}
+
+// The bush picture's four sprigs: left and right edge, top (v).
+const SPRIGS = [0.00, 0.198, 0.29,  0.225, 0.420, 0.25,  0.495, 0.705, 0.02,  0.700, 0.990, 0.04];
+
+/// The photographic look's bush: single sprigs, each turned round its own stem to the camera by
+/// real/plants.wgsl. (Fixed cards that lean outward are seen from above at a third of their height,
+/// and their leaves ran together into level streaks.) So a corner holds a point on the stem, the stem's
+/// direction as its normal, and in alpha how far to the side it stands: 0.5 + metres.
+function buildSprigs(): any {
+  mvReset();
+  const CARDS = 72;
+  let ts = 0x51ab3;
+  for (let c = 0; c < CARDS; c++) {
+    ts = (ts * 16807) % 2147483647; const q1 = ts / 0x7fffffff;
+    ts = (ts * 16807) % 2147483647; const q2 = ts / 0x7fffffff;
+    ts = (ts * 16807) % 2147483647; const q3 = ts / 0x7fffffff;
+    const k = (c % 4) * 3;
+    const u0 = SPRIGS[k], u1 = SPRIGS[k + 1], v0 = SPRIGS[k + 2];
+    const az = c * 2.39996 + q1 * 0.7, el = 0.60 + q2 * 0.85;
+    const dx = Math.cos(az) * Math.cos(el), dy = Math.sin(el), dz = Math.sin(az) * Math.cos(el);
+    const full = 0.40 + q1 * 0.20;                       // the whole picture's height, metres at scale 1
+    const len = full * (1 - v0), hw = full * 2.1 * (u1 - u0) * 0.5;
+    const rx = Math.cos(az) * 0.40 * q3, ry = 0.02 + q1 * 0.40 * (1 - 0.35 * q3), rz = Math.sin(az) * 0.40 * q3;
+    const g = 0.28 + 1.05 * (0.25 + 0.75 * q3) * (0.45 + 0.55 * q1);   // the ones deep in the bush are dark
+    const b = MS[0];
+    mvVert(rx, ry, rz, dx, dy, dz, 0.25, SLICE_SHRUB, u0, 1);
+    mvVert(rx, ry, rz, dx, dy, dz, 0.25, SLICE_SHRUB, u1, 1);
+    mvVert(rx + dx * len, ry + dy * len, rz + dz * len, dx, dy, dz, 1, SLICE_SHRUB, u1, v0);
+    mvVert(rx + dx * len, ry + dy * len, rz + dz * len, dx, dy, dz, 1, SLICE_SHRUB, u0, v0);
+    for (let j = 0; j < 4; j++) {
+      MV[(b + j) * 12 + 7] = g;
+      MV[(b + j) * 12 + 9] = 0.5 + (j === 0 || j === 3 ? -hw : hw);
+    }
+    mvQuad(b, b + 1, b + 2, b + 3);
+  }
+  return mvUpload();
+}
+
 /// A shrub: branch cards growing up and out of a knot of stems.
 function buildShrub(): any {
   mvReset();
@@ -170,13 +241,18 @@ function buildShrub(): any {
     // twice life size: 2.66 times as wide as it is tall.
     const size = 0.40 + q3 * 0.20;
     const hw = size * 1.33;
-    const rx = Math.cos(az) * 0.30 * q3, ry = 0.05 + q1 * 0.55, rz = Math.sin(az) * 0.30 * q3;
+    const u0 = 0, u1 = 1;
+    const rx = Math.cos(az) * 0.30 * q3, ry = 0.02 + q1 * 0.55 * (1 - 0.35 * q3), rz = Math.sin(az) * 0.30 * q3;
     const b = MS[0];
     const nx = Math.cos(az) * 0.5, nz = Math.sin(az) * 0.5;
-    mvVert(rx - wx * hw, ry, rz - wz * hw, nx, 0.85, nz, 0.25, SLICE_SHRUB, 0, 1);
-    mvVert(rx + wx * hw, ry, rz + wz * hw, nx, 0.85, nz, 0.25, SLICE_SHRUB, 1, 1);
-    mvVert(rx + wx * hw + dx * size, ry + dy * size, rz + wz * hw + dz * size, nx, 0.85, nz, 1, SLICE_SHRUB, 1, 0);
-    mvVert(rx - wx * hw + dx * size, ry + dy * size, rz - wz * hw + dz * size, nx, 0.85, nz, 1, SLICE_SHRUB, 0, 0);
+    mvVert(rx - wx * hw, ry, rz - wz * hw, nx, 0.85, nz, 0.25, SLICE_SHRUB, u0, 1);
+    mvVert(rx + wx * hw, ry, rz + wz * hw, nx, 0.85, nz, 0.25, SLICE_SHRUB, u1, 1);
+    mvVert(rx + wx * hw + dx * size, ry + dy * size, rz + wz * hw + dz * size, nx, 0.85, nz, 1, SLICE_SHRUB, u1, 0);
+    mvVert(rx - wx * hw + dx * size, ry + dy * size, rz - wz * hw + dz * size, nx, 0.85, nz, 1, SLICE_SHRUB, u0, 0);
+    // How much light this sprig gets, in the vertex colour's green (plants.wgsl): the ones deep in the
+    // bush are dark. Without it fifty sprigs of one brightness ran together into a smear.
+    const deep = (0.25 + 0.75 * q3) * (0.45 + 0.55 * q1);
+    for (let k = 0; k < 4; k++) MV[(b + k) * 12 + 7] = 0.28 + 1.05 * deep;
     mvQuad(b, b + 1, b + 2, b + 3);
   }
   return mvUpload();
@@ -278,11 +354,21 @@ const SCN = [0];
 
 function scAdd(x: number, y: number, z: number, scale: number, tr: number, tg: number, tb: number): void {
   if (SCN[0] >= SC_MAX) return;
+  const lit = shadeAt(x, z);
   let o = SCN[0] * 9;
   SC[o++] = x; SC[o++] = y; SC[o++] = z;
   SC[o++] = rnd() * 6.2832;
   SC[o++] = scale;
-  SC[o++] = tr; SC[o++] = tg; SC[o++] = tb; SC[o++] = 1;
+  // The ground's slope rides in the tint's alpha (real/plants.wgsl): a level card a metre wide was
+  // sliced by every slope in a ruled line, half of it buried and half of it in the air.
+  let slope = 1;
+  if (REAL.on) {
+    const gx = (groundAt(x + 0.4, z) - groundAt(x - 0.4, z)) / 0.8;
+    const gz = (groundAt(x, z + 0.4) - groundAt(x, z - 0.4)) / 0.8;
+    slope = 2 + Math.floor((Math.max(-1, Math.min(1, gx)) * 0.5 + 0.5) * 1000 + 0.5) * 1024
+      + Math.floor((Math.max(-1, Math.min(1, gz)) * 0.5 + 0.5) * 1000 + 0.5);
+  }
+  SC[o++] = tr * lit; SC[o++] = tg * lit; SC[o++] = tb * lit; SC[o++] = slope;
   SCN[0] = SCN[0] + 1;
 }
 
@@ -312,7 +398,7 @@ function scUpload(kind: number): void {
 /// `nearTreeDist` > 0 (low tier, main.ts LOW_TIER_TREE_DIST): every forest tree also gets an
 /// impostor card, which the Android card shader hides inside that distance, where the model is.
 export function initFlora(nearTreeDist: number): void {
-  const src = readFile('assets/materials/card_instanced.wgsl');
+  const src = REAL.on ? realSource('plants') : readFile('assets/materials/card_instanced.wgsl');
   const matNear = compileMaterialInstanced(src);
   const matFar = compileMaterialInstanced(nearTreeDist > 0
     ? readFile('assets/materials/card_instanced_mobile.wgsl') : src);
@@ -323,7 +409,7 @@ export function initFlora(nearTreeDist: number): void {
     'assets/textures/flora_reed.png',
     'assets/textures/flora_flower.png',
     'assets/textures/flora_weed.png',
-    'assets/textures/flora_tree.png',
+    REAL.on ? 'assets/textures/flora_tree_real.png' : 'assets/textures/flora_tree.png',
     'assets/textures/flora_grass.png',
     'assets/textures/flora_tallgrass.png',
     'assets/textures/flora_herb.png',
@@ -343,18 +429,18 @@ export function initFlora(nearTreeDist: number): void {
 
   // A scanned fern seen from the side (Poly Haven fern_02, 1.02 x 0.44 m), three planes.
   FL_MESH[SLICE_FERN] = buildFan(SLICE_FERN, 3, 1.25, 0.55, 0.16, 0);
-  FL_MESH[SLICE_SHRUB] = buildShrub();
+  FL_MESH[SLICE_SHRUB] = REAL.on ? buildSprigs() : buildShrub();
   FL_MESH[SLICE_REED] = buildFan(SLICE_REED, 3, 1.05, 1.30, 0.10, 0);
   // Scanned flowers (Poly Haven flower_ursinia, a row 0.93 x 0.17 m) since 2026-11-15.
   FL_MESH[SLICE_FLOWER] = buildFan(SLICE_FLOWER, 3, 1.25, 0.30, 0.06, 0);
   FL_MESH[SLICE_LITTER] = buildFlat(SLICE_LITTER, 0.95, 1.75);
   FL_MESH[SLICE_WEED] = buildFan(SLICE_WEED, 3, 0.80, 0.70, 0.14, 0);
-  FL_MESH[SLICE_TREE] = buildFan(SLICE_TREE, 2, 1.0, 1.0, 0.0, 0.9);
+  FL_MESH[SLICE_TREE] = buildFan(SLICE_TREE, REAL.on ? 1 : 2, 1.0, 1.0, 0.0, 0.9);
   // Scanned at 0.91 x 0.22 m, 0.62 x 0.33 m and 0.38 x 0.42 m; drawn about twice life size
   // (a meadow, not a lawn), which the per-instance scale then varies.
   // (Narrower than the picture's own 4 : 1: three 1.7 m planes read as an asterisk from above.)
-  FL_MESH[SLICE_GRASS] = buildFan(SLICE_GRASS, 3, 1.15, 0.46, 0.20, 0);
-  FL_MESH[SLICE_TALLGRASS] = buildFan(SLICE_TALLGRASS, 3, 1.10, 0.70, 0.14, 0);
+  FL_MESH[SLICE_GRASS] = REAL.on ? buildTufts(SLICE_GRASS, TUFT_GRASS, 4, 11, 1.05, 0.46, 0.42) : buildFan(SLICE_GRASS, 3, 1.15, 0.46, 0.20, 0);
+  FL_MESH[SLICE_TALLGRASS] = REAL.on ? buildTufts(SLICE_TALLGRASS, TUFT_TALL, 5, 11, 1.05, 0.70, 0.40) : buildFan(SLICE_TALLGRASS, 3, 1.10, 0.70, 0.14, 0);
   FL_MESH[SLICE_HERB] = buildFan(SLICE_HERB, 2, 0.62, 0.68, 0.04, 0);
 
   const DENS = lowTier() ? 0 : (SMALL_GPU ? 0.4 : 1.0);
@@ -389,6 +475,20 @@ export function initFlora(nearTreeDist: number): void {
     const g = 0.78 + rnd() * 0.30;
     scAdd(x, y - 0.03, z, 1.0 + rnd() * 0.9, g * 0.66, (g + 0.03) * 0.86, (g - 0.08) * 0.56);   // the scan is a pale sage
   }
+  // Undergrowth on the slopes outside: without it the far trunks stood on bare, smooth ground.
+  if (REAL.on) {
+    const under = SCN[0] + (SMALL_GPU ? 340 : 700);
+    for (let t = 0; t < 9000 && SCN[0] < under; t++) {
+      const x = -78 + rnd() * 156, z = -78 + rnd() * 156;
+      const edge = Math.max(Math.abs(x), Math.abs(z));
+      if (edge < 41 || rnd() < (edge - 41) / 44) continue;
+      if (patchNoise(x * 0.09 + 21, z * 0.09 + 5) < 0.40) continue;
+      const y = groundAt(x, z);
+      if (underWater(x, z, y - 0.2)) continue;
+      const g = 0.44 + rnd() * 0.22;
+      scAdd(x, y - 0.10, z, 1.3 + rnd() * 1.5, g * 0.68, g * 0.86, g * 0.54);
+    }
+  }
   scUpload(SLICE_SHRUB);
 
   // Reeds: where the ground is within a hand of the water surface, either side of it.
@@ -403,7 +503,13 @@ export function initFlora(nearTreeDist: number): void {
       if (patchNoise(x * 0.23, z * 0.23 + 17) < 0.60) continue;      // reed beds, with gaps
       if (bareAt(x, z) > 0.7) continue;                               // a trail's ford stays open
       const g = 0.62 + rnd() * 0.22;
-      scAdd(x, y - 0.05, z, 0.55 + rnd() * 0.5, g * 0.86, g, g * 0.74);
+      // Planted as deep as the bank falls away under it, or the downhill stems hang in the air.
+      let low = 0.05;
+      if (REAL.on) for (let q = 0; q < 4; q++) {
+        const drop = y - terrainHeightAt(x + (q === 0 ? 0.35 : q === 1 ? -0.35 : 0), z + (q === 2 ? 0.35 : q === 3 ? -0.35 : 0));
+        if (drop + 0.05 > low) low = Math.min(drop + 0.05, 0.45);
+      }
+      scAdd(x, y - low, z, 0.55 + rnd() * 0.5, g * 0.86, g, g * 0.74);
     }
   }
   scUpload(SLICE_REED);
@@ -536,7 +642,7 @@ export function initFlora(nearTreeDist: number): void {
     if (copse < 0.60 - near * 0.22) continue;
     const h = 7.5 + rnd() * 6.5;
     const g = 0.62 + rnd() * 0.30;
-    scAdd(x, groundAt(x, z) - 0.25, z, h, g * 0.94, g, g * 0.86);
+    scAdd(x, groundAt(x, z) - (REAL.on ? 0.45 : 0.25), z, h, g * 0.94, g, g * 0.86);
   }
   // Android: the arena's own trees as cards too, seen only beyond nearTreeDist. Heights are the
   // three tree models' (prop_tree, 2, 3: 9.1, 6.4, 10.8 m) times the tree's scale.

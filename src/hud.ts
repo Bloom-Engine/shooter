@@ -634,7 +634,7 @@ function drawBanners(sw: number, sh: number, dt: number, k: number): void {
     UI.spr(A_FADE_H, cx - bandW / 2, y - 12 * k, bandW, 2, UI.C_ACCENT, a);
     UI.spr(A_FADE_H, cx - bandW / 2, y + 82 * k, bandW, 2, UI.C_ACCENT, a);
     const txt = fmt(STR.S_WAVE_N, '' + H[5]);
-    UI.textCS(txt, cx + (1 - tin) * 60 * k, y, 58 * k, UI.C_BRIGHT, a);
+    UI.textCS(txt, cx + (1 - tin) * 60 * k, y - 5 * k, 50 * k, UI.C_BRIGHT, a);
     const wty = H[5] >= 1 && H[5] <= wavePlan.length ? W.WAVE_TYPE[H[5] - 1] : 0;
     const bossWave = W.ARENA_INDEX === 4 && H[5] === wavePlan.length;
     const what = bossWave ? STR.S_OBJ_BOSS : (wty === W.WAVE_HOLD && W.HOLD_SITE[4] === 1 ? STR.S_OBJ_HOLD_LONG

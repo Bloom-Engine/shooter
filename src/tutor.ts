@@ -13,7 +13,8 @@
 //
 // Perry rules: top-level functions, state in a const array.
 
-import { isKeyPressed, Key, isGamepadAvailable, isGamepadButtonPressed, drawRect } from 'bloom';
+import { isKeyPressed, Key, isGamepadButtonPressed, drawRect } from 'bloom';
+import { padPresent } from './pad';
 import { GS } from './gamestate';
 import { playerPosition, isDodging } from './player';
 import { MOBILE } from './input';
@@ -102,7 +103,7 @@ export function updateTutor(dt: number, playing: boolean): void {
 
   // -- the tutorial
   let skip = isKeyPressed(Key.BACKSPACE);
-  if (isGamepadAvailable() && isGamepadButtonPressed(6)) skip = true;
+  if (padPresent() && isGamepadButtonPressed(6)) skip = true;
   if (skip) { MIX.uiBack(); finish(); return; }
 
   U[1] = U[1] + dt;

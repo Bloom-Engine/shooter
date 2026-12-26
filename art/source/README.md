@@ -44,6 +44,9 @@ Workspace URLs: `studio.tripo3d.ai/workspace/{generate|retopology|rigging|animat
 | prop_generator | 9f9d4b06-d2bf-43a5-aad1-63603eb36e4d | static |
 | prop_worklight | 3d552b01-8dc8-4089-9091-5e130a6eee1d | static |
 | prop_wreck | cd616182-1eed-441c-99be-35830649f8d8 | static |
+| prop_wreck_cab | 6e56ed69-c217-4240-b035-185efdbcb995 | static, 2026-12-26: the lorry again in three pieces, H3.5, Ultra, 5M triangles, 8K (80 credits) |
+| prop_wreck_bed | 99fdce3d-f67a-4b75-8bcf-44ebb29a8811 | the same (80) |
+| prop_wreck_wheel | 8a8057e8-43db-4722-9c86-7561d4c07259 | the same at 4K (70); one wheel, used six times |
 
 Creature clips (all rigs): presets idle, run, walk, slash, hit_to_body_01, fall, plus the Text2Motion
 death clip made on the Ravager ("Hit hard in the chest, the creature jerks backward, staggers one step,
@@ -97,4 +100,6 @@ prop_shelf `--size 1.9 --long x --tris 16000`, prop_locker `--size 1.8 --long x 
 prop_generator `--size 0.9 --long x --length 1.2 --tris 14000`, prop_worklight `--size 1.9 --tris 12000`,
 prop_wreck `--size 2.6 --long x --length 6.5 --tris 40000 --bake 4096`. Their long side is glTF X;
 `tools/gen/dress_arena.py` gives each placement its yaw.
+prop_wreck is no longer made that way: export the three parts (GLB, 8k / 8k / 4k) to `prop_wreck_{cab,bed,wheel}_studio/prop_wreck_*_hd.glb`,
+then `tools/blender/wreck_from_parts.py` (`part` for each, then `join`; about ten minutes).
 Check any result with `tools/blender/model_sheet.py` (four views with axes) or `clip_sheet.py`.

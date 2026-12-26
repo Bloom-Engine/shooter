@@ -111,7 +111,11 @@ for uv in list(lo.data.uv_layers):
 lo.data.uv_layers.new(name="UVMap")
 bpy.ops.object.mode_set(mode="EDIT")
 bpy.ops.mesh.select_all(action="SELECT")
-bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004)
+# A fixed margin round thousands of small islands ate the texture (the lorry wreck used 5% of it).
+bpy.ops.uv.smart_project(angle_limit=math.radians(75), island_margin=0.0, area_weight=0.6)
+bpy.ops.uv.select_all(action="SELECT")
+bpy.ops.uv.average_islands_scale()
+bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=2.0 / bake)
 bpy.ops.object.mode_set(mode="OBJECT")
 
 
@@ -180,7 +184,7 @@ bk = sc.render.bake
 bk.use_selected_to_active = True
 bk.cage_extrusion = ext
 bk.max_ray_distance = ext * 4
-bk.margin = 16
+bk.margin = 4
 
 
 def bake_to(node, btype, **kw):

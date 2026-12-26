@@ -6,11 +6,12 @@ import {
   getTouchX, getTouchY, isTouchActive, getMaxTouchPoints,
   getScreenWidth, getScreenHeight, getDisplayScale,
   drawCircle, drawCircleLines,
-  isGamepadAvailable, getGamepadAxis,
+  getGamepadAxis,
   isGamepadButtonDown, isGamepadButtonPressed,
   Key,
 } from 'bloom';
 import { getGamepadKind, GAMEPAD_KIND_REMOTE } from 'bloom/core';
+import { padPresent } from './pad';
 import { drawText, measureText } from './ui-text';
 import {
   get, SET_SENS, SET_PAD_SENS, SET_INVERT_Y,
@@ -557,7 +558,7 @@ function readRemote(dt: number): InputState {
 
 export function readInput(dt: number): InputState {
   if (MOBILE) return readTouch();
-  if (TV && isGamepadAvailable() && getGamepadKind() === GAMEPAD_KIND_REMOTE) return readRemote(dt);
+  if (TV && padPresent() && getGamepadKind() === GAMEPAD_KIND_REMOTE) return readRemote(dt);
 
   let moveX = 0;
   let moveZ = 0;
@@ -601,8 +602,11 @@ export function readInput(dt: number): InputState {
   // --- gamepad, folded into the same verbs ---------------------------------
   // Anything the pad reports is OR'd in rather than replacing the keyboard, so
   // a player can switch mid-fight without the game caring.
+  // The keyboard and the mouse take the hints back, as the pad does (padWasActive below).
+  const kbUsed = moveX !== 0 || moveZ !== 0 || jump || fireDown || aimDown || sprintDown || crouchDown
+    || dodgePressed || reloadPressed || swapWeapon || pausePressed || meleePressed || grenadePressed || weaponSlot !== 0;
   let padUsed = false;
-  if (isGamepadAvailable()) {
+  if (padPresent()) {
     const ls = [0, 0];
     const rs = [0, 0];
     stick(getGamepadAxis(GP_LX), getGamepadAxis(GP_LY), ls);
@@ -656,6 +660,7 @@ export function readInput(dt: number): InputState {
   crouchDown = applyToggle(crouchDown, get(SET_CROUCH_TOGGLE) !== 0, T_CROUCH);
   if (sprintDown || jump) TOG_LATCHED[T_CROUCH] = 0;
   if (padCrouchOn) crouchDown = true;
+  if (kbUsed) padWasActive = false;
   if (padUsed) padWasActive = true;
   // Any mouse movement hands the "last input" crown back to the keyboard, so
   // the HUD's glyphs follow whatever the player is actually holding.

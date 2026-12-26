@@ -379,7 +379,7 @@ def build_macos(version, build, team):
     res.mkdir()
     shutil.copy(exe, app / "Contents/MacOS" / APP)
     run(["ditto", str(ROOT / "assets"), str(res / "assets")])
-    prune_assets(res / "assets")
+    prune_assets(res / "assets", desktop=True)
     for junk in list(res.rglob(".DS_Store")) + list(res.rglob(".gitkeep")):
         junk.unlink()
     icon_keys = compile_catalog("macos", res)

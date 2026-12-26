@@ -291,6 +291,14 @@ const UN_D = new Array<number>(MAX_ENEMIES);
 const UN_N = new Array<number>(MAX_ENEMIES);   // times wedged in a row
 const UN_Q = new Array<number>(MAX_ENEMIES);   // seconds since it was last wedged
 for (let i = 0; i < MAX_ENEMIES; i++) { UN_T[i] = 0; UN_X[i] = 0; UN_Z[i] = 0; UN_K[i] = 0; UN_D[i] = 1; UN_N[i] = 0; UN_Q[i] = 0; }
+// The slower rule, for a pocket: where it was, for how long it has been within PEN_R of there, and
+// seconds of squeezing left.
+const PEN_X = new Array<number>(MAX_ENEMIES);
+const PEN_Z = new Array<number>(MAX_ENEMIES);
+const PEN_T = new Array<number>(MAX_ENEMIES);
+const PEN_S = new Array<number>(MAX_ENEMIES);
+const PEN_R = 2.5;
+for (let i = 0; i < MAX_ENEMIES; i++) { PEN_X[i] = 0; PEN_Z[i] = 0; PEN_T[i] = 0; PEN_S[i] = 0; }
 
 
 
@@ -396,6 +404,7 @@ function spawnEnemy(entry: number): boolean {
   enZ[slot] = szw;
   enY[slot] = terrainHeightAt(enX[slot], enZ[slot]);
   UN_T[slot] = 0; UN_X[slot] = sxw; UN_Z[slot] = szw; UN_K[slot] = 0; UN_N[slot] = 0; UN_Q[slot] = 0;
+  PEN_X[slot] = sxw; PEN_Z[slot] = szw; PEN_T[slot] = 0; PEN_S[slot] = 0;
   enElite[slot] = summoned ? SUMMON[4] : W.WAVE_ELITE[entry];
   if (kind === K_BOSS) { enElite[slot] = 0; BOSS[0] = 0; BOSS[1] = 3; BOSS[2] = 0; BOSS[5] = 6; BOSS[6] = 0; BOSS[7] = slot; }
   enHP[slot] = KIND_HP[kind] * SCORE.diffHealthMul() * (enElite[slot] === 1 ? ELITE_HP : 1);
@@ -1424,6 +1433,24 @@ export function updateDirector(dt: number, dtReal: number, playing: boolean): vo
         vz = sz * 0.95 + vz * 0.15;
       }
 
+      // Penned in: two trees and two barriers of the plaza close a pocket two metres wide, and a
+      // Ravager paced in it for the rest of a wave (P2BOT, 2026-12-25), always moving, so never
+      // "wedged". One that has hunted for twelve seconds without leaving a small circle, the player
+      // far off, pushes out between the trunks and props. The house's walls stay solid.
+      {
+        const px = enX[i] - PEN_X[i], pz = enZ[i] - PEN_Z[i];
+        const gx = enLastX[i] - enX[i], gz = enLastZ[i] - enZ[i];
+        if (px * px + pz * pz > PEN_R * PEN_R || gx * gx + gz * gz < 36 || enAware[i] !== 1
+            || vx * vx + vz * vz < 1.0) {
+          PEN_X[i] = enX[i]; PEN_Z[i] = enZ[i]; PEN_T[i] = 0;
+        } else {
+          PEN_T[i] = PEN_T[i] + dt;
+          if (PEN_T[i] > 12) { PEN_T[i] = 0; PEN_S[i] = 2.5; UN_K[i] = 0; }
+        }
+        if (PEN_S[i] > 0) PEN_S[i] = PEN_S[i] - dt;
+      }
+      const squeeze = PEN_S[i] > 0;
+
       // Integrate, then slide the tentative position out of any trunk
       // circle — projection keeps the tangential component, so enemies
       // skim around trees instead of head-butting them.
@@ -1442,6 +1469,7 @@ export function updateDirector(dt: number, dtReal: number, playing: boolean): vo
       let hitO = -1;
       for (let o = 0; o < GS.OBST_COUNT; o++) {
         if (wallsOff && o >= GS.OBST_WALL_START) continue;
+        if (squeeze && o < GS.OBST_WALL_START) continue;
         const odx = nx - DEPS.o.OBST_X[o];
         const odz = nz - DEPS.o.OBST_Z[o];
         const minD = DEPS.o.OBST_R[o] + bodyR;
@@ -1459,7 +1487,7 @@ export function updateDirector(dt: number, dtReal: number, playing: boolean): vo
       // whole run). When a circle ate most of the step, go round instead: along the tangent of
       // the circle that pushed, always to this creature's own side (enOrbitDir), so it cannot
       // dither, and a row of circles is convex, so rounding it ends.
-      if (hitO >= 0 && !wallsOff) {
+      if (hitO >= 0 && !wallsOff && !squeeze) {
         const want = Math.sqrt(vx * vx + vz * vz) * dt;
         const got = Math.sqrt((nx - enX[i]) * (nx - enX[i]) + (nz - enZ[i]) * (nz - enZ[i]));
         if (want > 0.0005 && got < want * 0.45) {

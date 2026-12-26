@@ -86,6 +86,7 @@ export function resetShoulder(): void {
 const CANOPY_Y0 = [3.3, 3.3, 3.3];      // leaves start
 const CANOPY_Y1 = [8.90, 6.35, 10.56];  // ...and end
 const CANOPY_R  = [4.77, 4.21, 5.91];   // leaf horizontal extent (97th percentile of the cards)
+export const CANOPY_R_REAL = [4.64, 4.27, 5.79];   // the crowns' shade on the ground (shade.ts)
 // How much of that measured radius actually counts as "in the way".
 //
 // This started at 0.70, on the theory that the bounds reach the outermost leaf

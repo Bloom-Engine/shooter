@@ -15,6 +15,17 @@ Provenance recorded for hygiene:
 | `cliff_side/` | Cliff Side (diff / nor_gl, 2K JPG) | https://polyhaven.com/a/cliff_side | CC0 |
 | `concrete_wall_008/` | Concrete Wall 008 (diff / nor_gl / rough, 2K JPG) | https://polyhaven.com/a/concrete_wall_008 | CC0 |
 | `concrete_floor_02/` | Concrete Floor 02 (diff / nor_gl / rough, 2K JPG) | https://polyhaven.com/a/concrete_floor_02 | CC0 |
+| `concrete_layers_02/` | Concrete Layers 02 (diff / nor_gl / arm, 2K JPG) — photographic look | https://polyhaven.com/a/concrete_layers_02 | CC0 |
+| `rust_coarse_01/` | Rust Coarse 01 (diff / disp / rough, 2K JPG) — photographic look | https://polyhaven.com/a/rust_coarse_01 | CC0 |
+| `hessian_230/` | Hessian 230 (diff / disp / rough, 2K JPG) — photographic look | https://polyhaven.com/a/hessian_230 | CC0 |
+| `white_plaster_02/` | White Plaster 02 (diff / nor_gl / arm, 2K JPG) — photographic look | https://polyhaven.com/a/white_plaster_02 | CC0 |
+| `rock_ground_02/` | Rock Ground 02 (diff / nor_gl / arm, 2K JPG) — photographic look | https://polyhaven.com/a/rock_ground_02 | CC0 |
+| `rock_face_03/` | Rock Face 03 (diff / nor_gl / arm, 2K JPG) — photographic look | https://polyhaven.com/a/rock_face_03 | CC0 |
+
+Seven sets also hold `<id>_arm_2k.jpg` (occlusion, roughness, metalness; same page, CC0):
+`leafy_grass`, `mud_forest`, `cliff_side`, `forrest_ground_01`, `brick_wall_006`,
+`concrete_floor_02`, `metal_plate_02`. `tools/pack-arm.ts` packs roughness and occlusion into the
+blue and alpha of the terrain and building normal maps.
 
 Re-fetch any of these with `bun tools/fetch-external-textures.ts` (it skips
 what is already on disk; `--force` re-downloads). The list of sets, their

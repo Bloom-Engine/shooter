@@ -499,6 +499,76 @@ What the code expects of a model (all measured tables live in `src/enemies.ts`, 
   or the rifle: `HAS_BOSS_MODEL`, `HAS_SCATTER_MDL`, `HAS_LANCE_MDL`.) A weapon with
   pellets or a piercing hitscan round goes through `combat.fireMulti`. Bot aids:
   `--wave N` starts the stand-in at a wave, `--weapon N` gives it a weapon.
+- The photographic look (2026-12, desktop only: `REAL.on` in `src/realism.ts`). Its shaders are
+  `assets/materials/real/*.wgsl`, each joined behind `common.wgsl` (`light_surface`: the engine's own
+  light model, so models and surfaces see one sun, sky and lamps); the classic shaders one folder up
+  stay for mobile and web. Shaders, textures and look keys are read at start, no rebuild. Rules:
+  - Per arena the `look` entity has `real_*` keys (sun, env, key, fog, shafts, sat, grade, leaf_r/g/b
+    ...; `set_look.py`). The grade is `assets/env/real/grade.png` (`tools/gen/photo_grade.py`): greens
+    are bent to a saturation of 0.3-0.5, which is what photographs of meadows measure.
+  - Normal slices carry roughness in blue and occlusion in alpha (`tools/pack-arm.ts`).
+  - Texture taps add `lod_bias()`. Grass and plants report the camera's motion only, or the temporal
+    filter flickers. `discard; return none;` early, most of a card is empty. Automatic resolution is off.
+  - House slices: 0 brick, 1 slab, 2 steel, 3 board-marked concrete, 4 plaster. Indoors `room = 1`
+    replaces the sky's directional light by one soft neutral light (`room_light`).
+  - Ground: `src/shade.ts` bakes contact and crown shade into a 512 map, also used by grass and plants.
+  - Smoke, dust, blood and spray are alpha-blended and lit in `real/particle.wgsl`.
+  - Water: the reflection probe does not draw the far tree line; `water.wgsl` puts a wood into low rays.
+    So trees further than 24 m from the mirrored eye are left out of the probe (engine
+    `setPlanarReflectionDistance`): they cost roughly 3 to 5 ms on the 760M (measured beside another game).
+  - Grass cards end raggedly at the foot (`stalk` in `plants.wgsl`) and the earth between tufts is
+    darker than the blades (`under` in `ground.wgsl`): a ruled foot or pale earth reads as cut-outs.
+    A blade's foot is straw-coloured, never black (`grass.wgsl`): black feet show their cut edge from the shoulder camera.
+  - Plants lean with the ground: `scAdd` in `flora.ts` packs the slope into the tint's alpha and
+    `plants.wgsl` unpacks it. Grass clumps are separate tufts (`buildTufts`), not crossed cards.
+  - Crowns: `tree_airy.py --thin/--shag` takes out leaf cards in patches; past about 0.45 tufts float.
+  - Level gravel (`pit` in `ground.wgsl`) gets clay, two lorry tracks and puddles.
+  - Trees: `build_trees.sh` (small cards, then `tree_airy.py`, then `leaf_sprays.py`: the two broadleaves' leaf atlas
+    is twigs of single scanned leaves; slabs with round holes read as painted). Far tree line: `far_trees.py`, redone
+    after the trees change; its card turns to the camera in `real/plants.wgsl` (standing still it smeared at a slant).
+  - Soft props: `tools/blender/reunwrap.py` (new unwrap; the lorry used 5% of its 4K texture), then
+    `tools/gen/detail_bake.py` (scanned rust), then `sky_occlusion.py 0.50`. Done for
+    prop_shelf, prop_generator, prop_crate, prop_worklight and (`--scan hessian_230 --cloth 1`) prop_sandbags.
+  - Sun rays gain strength over `real_shaft_reach` metres of air (30; engine `setSunShaftReach`, 0 = off):
+    without it a figure three metres away wore the whole glow of the sky as a brown veil.
+  - Far tree cards are unlit pictures of the game's own trees (`tree_impostor.py --albedo`, then
+    `far_trees.py`). Dry earth is `matte` in `common.wgsl`: the plain light model made every slope seen at a
+    shallow angle mirror the horizon, pale as snow. The far wood's floor is shaded in `ground.wgsl` (`crowns`).
+  - A bush is single sprigs that turn round their own stems to the camera (`buildSprigs`). Bushes and ferns
+    report their sway to the temporal filter (`before` in `plants.wgsl`), or it smears them into level streaks;
+    grass must not (measured with `--hold 2`: the meadow's flicker went from 2.2 to 3.8).
+  - The lorry is three Tripo models, cab, bed and one wheel used six times (`art/source/README.md`), put together by
+    `tools/blender/wreck_from_parts.py`: five textures, 100k triangles, edges over 38 degrees kept hard (smooth ones look melted), and
+    real occlusion baked into the red of the roughness map (so no `sky_occlusion.py`). A whole vehicle from ONE picture came out soft: split it.
+  - Props are drawn level: `tools/gen/level_pad.py <arena>` flattens the ground under the large ones and sinks logs and rocks; run it
+    after `dress_arena.py`, then `build-terrain.ts`. Not for work lights: a pad cut into a steep bank throws a hard shadow.
+  - The Trooper's material is `gear_wear.py` (last step of `build_cast.sh`): the specular/glossiness form, because the plain one
+    reflects 4 % everywhere, more than black cloth scatters, and in the sun they were one pale grey. The occlusion map dims the SUN too.
+    `--creature --sky 0.7` does the same for the aliens (hide, shell, dirty feet); judge them in sun with `--harness crowdshot`.
+  - Judge the moving picture as well (`--view N --hold 3`, and nothing else running: a slow PC hides it): thin grass broke up into
+    plus-shaped blocks at every step until the temporal filter's outline rule covered a moving camera (`panning`, `post_taa.rs`).
+  - The temporal filter keeps history at edges that move less than 0.15 px a frame (`trembling`, engine `post_taa.rs`):
+    with exactly zero asked for, every breath of wind made the crowns shimmer (4.0 -> 1.9 with `--hold 2`).
+  - Weapons, bed, chair, table, barrel, locker, nest and log: `reunwrap.py --bake 2048`, `glb_jpeg.py`, `sky_occlusion.py`:
+    2K maps, no visible change, a quarter of the memory. No scan on them: it drew a weave on flat metal. The rocks
+    and the stump took one (`detail_bake.py --cloth 1 --relief 4`, scans rock_face_03 / pine_bark).
+  - Loading: nine characters unpacked their 4K maps at once and took 2.2 GB for a second, where a PC short of memory
+    ended the game. The engine now unpacks three large images at a time and halves them in integers (`models_gltf_texture_io.rs`).
+  - A player who stands must not move AT ALL (`stood` in `player.ts`): gravity crept them 2 cm a second down every slope,
+    the camera with them, and to the temporal filter a camera that moves is never at rest: soft picture, trembling
+    outlines. A pinned harness camera hides this, so judge flicker in a fight (`--harness perftest`, frames of the window).
+  - `ground.wgsl` works a noise out only where its weight is not zero, and the clouds' shadow per vertex (`clouded`): keep it so.
+    A fight is limited by the GPU alone (`PERFPH` in perftest: under 2 ms of processor time a frame). With another game on it,
+    compare a pass with `taa_pass`, whose cost is fixed, or alternate old and new; single runs differ by a third.
+  - Below 100% output the engine draws into a smaller picture, enlarges it itself and draws text and HUD at the screen's
+    own size (`renderer/screen_scale.rs`, Windows and macOS, about 1.5 ms at 4K). `BLOOM_SCREEN_SCALE=0` gives the old stretch.
+  - A window is drawn at full output (`applyOutputScale` in `menu.ts`). A 1080p window at `--output-scale 1` costs what the
+    4K screen at 50% does; `--output-scale 0.5` in a window measures a quarter of the pixels and flatters the frame rate.
+- Judge frame rate only with no other game, Blender or cargo running: another game on this GPU turned
+  32 fps into 4. `--no-hud 1` with SCENESHOT gives clean pictures (the arena cards were made so).
+- A creature that paces inside a small pocket is let through trunks and props after 12 s (`PEN_*` in
+  `director.ts`); the wedge rule (`UN_*`) only sees one that does not move.
+- The controller: `src/pad.ts`, tested with `--harness padtest` (30 checks).
 - No vertex colours on characters, weapons and props (the engine multiplies `COLOR_0` into albedo; the trees use exactly that).
 - Weapons: barrel along +Z, rear at z = 0, metres. Props: origin at the base centre, drawn unrotated.
 

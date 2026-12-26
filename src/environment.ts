@@ -21,10 +21,12 @@
 import {
   createMesh, createMeshExplicit, genMeshCube,
   compileMaterialInstanced, createInstanceBuffer, createInstanceBufferLod,
-  setMaterialParams, compileMaterialFromFile,
+  setMaterialParams, compileMaterial, compileRefractiveMaterial, compileMaterialFromFile,
   createPlanarReflection, setMaterialReflectionProbe, setMaterialProbeVisible,
 } from 'bloom';
+import { setPlanarReflectionDistance } from 'bloom/models';
 import { readFile } from 'bloom/core';
+import { REAL, realSource } from './realism';
 import {
   createTextureArrayFromFiles, setMaterialTextureArray,
   TEXTURE_ARRAY_ALBEDO, TEXTURE_ARRAY_NORMAL, TEXTURE_ARRAY_MR,
@@ -37,6 +39,7 @@ import {
 import * as W from './world-runtime';
 import * as T from './world-runtime';
 import { terrainHeightAt } from './terrain';
+import { shadeAt } from './shade';
 import { bootStage, BOOT_WATER, BOOT_GRASS, BOOT_PROPS } from './boot';
 import { SMALL_GPU, TV, WEB } from './input';
 import { lowTier } from './tier';
@@ -152,7 +155,8 @@ export function initEnvironment(): void {
   // loads its world, textures and models from disk; shaders are no different.
   // One source of truth, no drift possible.
   bootStage(BOOT_WATER);
-  const matWater = compileMaterialFromFile('assets/materials/water.wgsl', 'refractive');
+  const matWater = REAL.on ? compileRefractiveMaterial(realSource('water'))
+    : compileMaterialFromFile('assets/materials/water.wgsl', 'refractive');
   // Tier 4 layout: absorption coefficient (red dies fastest, blue
   // slowest), deep-water colour (greenish-teal), then knobs:
   //   foam, rim, sky_lod, micro_strength.
@@ -176,7 +180,10 @@ export function initEnvironment(): void {
     // broad white band of paint round every bank and stone on a slow lowland river.
     0.20, 0.18,         0.6,   0.26,    // crest foam / shore foam / sky_lod / micro_strength
   ];
-  if (matWater > 0) setMaterialParams(matWater, WATER_PARAMS);
+  // The photographic river: a silty green-brown body (the second vector is an albedo there), hardly
+  // any foam, a sharp mirror.
+  const REAL_WATER = [1.15, 0.85, 1.10, 0.0,   0.030, 0.038, 0.020, 0.0,   0.0, 0.30, 0.0, 0.22];
+  if (matWater > 0) setMaterialParams(matWater, REAL.on ? REAL_WATER : WATER_PARAMS);
   
   // ---- Water plane mesh — tessellated for Gerstner displacement ----------
   // One flat XZ plane covering the whole river footprint in arena_02.
@@ -258,6 +265,9 @@ export function initEnvironment(): void {
   // A12's frame (PERFPASS planar_probe_*, 2026-11-16); the water then reflects the sky alone.
   const waterProbe = (matWater > 0 && !lowTier() && !TV && envDbgOff() !== 'planar') ? createPlanarReflection(WATER_Y, 0, 1, 0, 512) : 0;
   if (waterProbe > 0) setMaterialReflectionProbe(matWater, waterProbe);
+  // The forest was drawn a second time for it, at full detail: roughly 3 to 5 ms on the 760M.
+  // real/water.wgsl puts a wood of its own where the probe is empty, so the far trees can go.
+  if (waterProbe > 0 && REAL.on) setPlanarReflectionDistance(waterProbe, 24);
   
   // ---- SH-021 instanced grass — canonical blade × N instances -------------
   // Replaces the Tier-2b 5 000-blade baked-mesh path. One canonical
@@ -274,7 +284,7 @@ export function initEnvironment(): void {
   // string, so reading the file costs one call and removes the second copy.
   bootStage(BOOT_GRASS);
   const matGrass = compileMaterialInstanced(
-    readFile('assets/materials/grass_instanced.wgsl'));
+    REAL.on ? realSource('grass') : readFile('assets/materials/grass_instanced.wgsl'));
   const GRASS_PARAMS = [
     // base hue rgb, transmission strength.
     //
@@ -547,9 +557,10 @@ export function initEnvironment(): void {
       GRASS_INSTANCES[wi++] = pz;
       GRASS_INSTANCES[wi++] = r3 * 6.2832;                          // rot_y radians
       GRASS_INSTANCES[wi++] = (0.85 + r4 * 0.40) * (1.05 - dry * 0.30);  // scale
-      GRASS_INSTANCES[wi++] = 0.92 + dry * 0.34 + jit;              // tint r
-      GRASS_INSTANCES[wi++] = 1.03 + dry * 0.02 + jit * 0.5;        // tint g
-      GRASS_INSTANCES[wi++] = 0.95 - dry * 0.30 + jit * 0.3;        // tint b
+      const lit = shadeAt(px, pz);                                  // under a crown, beside a crate
+      GRASS_INSTANCES[wi++] = (0.92 + dry * 0.34 + jit) * lit;      // tint r
+      GRASS_INSTANCES[wi++] = (1.03 + dry * 0.02 + jit * 0.5) * lit;  // tint g
+      GRASS_INSTANCES[wi++] = (0.95 - dry * 0.30 + jit * 0.3) * lit;  // tint b
       GRASS_INSTANCES[wi++] = 1.0;
       GRASS_INSTANCE_COUNT++;
     }
@@ -577,7 +588,8 @@ export function initEnvironment(): void {
   // a noise + horizontal-band material. Replaces the flat-beige
   // drawCube path for category-1 (building) entities.
   bootStage(BOOT_PROPS);
-  const matBuilding = compileMaterialFromFile('assets/materials/building.wgsl', 'opaque');
+  const matBuilding = REAL.on ? compileMaterial(realSource('house'))
+    : compileMaterialFromFile('assets/materials/building.wgsl', 'opaque');
   const BUILDING_PARAMS = [
     // SH-050 — base rgb is now a TINT on the concrete scan, not the wall colour.
     // The photoscan carries the colour; the old 0.72/0.66/0.55 sandstone
@@ -630,19 +642,32 @@ export function initEnvironment(): void {
   // unbinding the art. That is fixed, but binding first is still the honest
   // order.
   if (matBuilding > 0) {
-    const bldgAlbedo = createTextureArrayFromFiles([
+    const bldgAlbedo = createTextureArrayFromFiles(REAL.on ? [
+      'assets/textures/building_wall_albedo.png',
+      'assets/textures/building_slab_albedo.png',
+      'assets/textures/building_metal_albedo.png',
+      'assets/textures/building_board_albedo.png',
+      'assets/textures/building_plaster_albedo.png',
+    ] : [
       'assets/textures/building_wall_albedo.png',
       'assets/textures/building_slab_albedo.png',
       'assets/textures/building_metal_albedo.png',
     ], TEX_ARRAY_FORMAT_SRGB, 11);
     // Normals and roughness MUST be linear — sRGB-decoding an encoded normal
     // corrupts it, and roughness is a measurement, not a colour.
-    const bldgNormal = createTextureArrayFromFiles([
+    const bldgNormal = createTextureArrayFromFiles(REAL.on ? [
+      'assets/textures/building_wall_normal.png',
+      'assets/textures/building_slab_normal.png',
+      'assets/textures/building_metal_normal.png',
+      'assets/textures/building_board_normal.png',
+      'assets/textures/building_plaster_normal.png',
+    ] : [
       'assets/textures/building_wall_normal.png',
       'assets/textures/building_slab_normal.png',
       'assets/textures/building_metal_normal.png',
     ], TEX_ARRAY_FORMAT_LINEAR, 11);
-    const bldgRough = createTextureArrayFromFiles([
+    // (the photographic look has roughness in the normal slices' blue)
+    const bldgRough = REAL.on ? 0 : createTextureArrayFromFiles([
       'assets/textures/building_wall_rough.png',
       'assets/textures/building_slab_rough.png',
       'assets/textures/building_metal_rough.png',
@@ -651,7 +676,7 @@ export function initEnvironment(): void {
       setMaterialTextureArray(matBuilding, TEXTURE_ARRAY_ALBEDO, bldgAlbedo);
       setMaterialTextureArray(matBuilding, TEXTURE_ARRAY_NORMAL, bldgNormal);
       // The MR slot is free here — unlike terrain, whose splat map lives in it.
-      setMaterialTextureArray(matBuilding, TEXTURE_ARRAY_MR, bldgRough);
+      if (bldgRough > 0) setMaterialTextureArray(matBuilding, TEXTURE_ARRAY_MR, bldgRough);
     } else {
       console.log('[building] textures missing - run: bun tools/build-building-textures.ts');
     }

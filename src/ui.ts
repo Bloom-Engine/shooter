@@ -10,7 +10,7 @@
 // state in const objects/arrays, nothing touching the engine at module scope (the atlas loads
 // on first use, like the font in ui-text.ts).
 
-import { drawRect, loadTexture, fileExists } from 'bloom';
+import { drawRect, drawLine, loadTexture, fileExists } from 'bloom';
 import { drawTextureProRaw } from 'bloom/textures';
 import { drawText, measureText } from './ui-text';
 import {
@@ -20,6 +20,7 @@ import {
 import {
   kbCode, padCode, keyLabel, padLabel, MOUSE_BASE, PAD_AXIS_BASE, PAD_LSTICK,
 } from './binds';
+import { padMake, MAKE_PLAYSTATION } from './pad';
 
 // ---- palette ------------------------------------------------------------------------------
 export const C_TEXT = 0;     // body text
@@ -241,8 +242,37 @@ export function drawKbGlyph(code: number, x: number, y: number, h: number, a: nu
   drawText(label, x + (w - tw) / 2, y + (h * 0.84 - fs) / 2, fs, col(C_PANEL, a));
 }
 
+/// The shapes on a PlayStation pad's face buttons, drawn in the disc: 0 cross, 1 circle,
+/// 2 square, 3 triangle. In the panel colour like the letters, not in four colours.
+function psShape(code: number, x: number, y: number, h: number, a: number): void {
+  const k = col(C_PANEL, a);
+  const cx = x + h * 0.5, cy = y + h * 0.5, t = Math.max(1.5, h * 0.09);
+  if (code === 0) {
+    const r = h * 0.19;
+    drawLine(cx - r, cy - r, cx + r, cy + r, t, k);
+    drawLine(cx - r, cy + r, cx + r, cy - r, t, k);
+  } else if (code === 1) {
+    const r = h * 0.22;
+    for (let i = 0; i < 16; i++) {
+      const p = i * Math.PI / 8, q = (i + 1.15) * Math.PI / 8;
+      drawLine(cx + r * Math.cos(p), cy + r * Math.sin(p), cx + r * Math.cos(q), cy + r * Math.sin(q), t, k);
+    }
+  } else if (code === 2) {
+    const r = h * 0.19, o = r + t / 2;
+    drawLine(cx - o, cy - r, cx + o, cy - r, t, k);
+    drawLine(cx - o, cy + r, cx + o, cy + r, t, k);
+    drawLine(cx - r, cy - o, cx - r, cy + o, t, k);
+    drawLine(cx + r, cy - o, cx + r, cy + o, t, k);
+  } else {
+    const r = h * 0.25, w = r * 0.9, b = r * 0.55;
+    drawLine(cx, cy - r, cx + w, cy + b, t, k);
+    drawLine(cx + w, cy + b, cx - w, cy + b, t, k);
+    drawLine(cx - w, cy + b, cx, cy - r, t, k);
+  }
+}
+
 export function padGlyphW(code: number, h: number): number {
-  if (code === 4 || code === 5 || code === 6 || code === 7) {
+  if ((code >= 4 && code <= 7) || code === 15) {
     return Math.max(h * 1.3, measureText(padLabel(code), h * 0.42) + h * 0.6);
   }
   return h;
@@ -258,12 +288,13 @@ export function drawPadGlyph(code: number, x: number, y: number, h: number, a: n
     // Face buttons: a disc with the letter. The four are told apart by letter and position,
     // not by colour (the colours differ between pad makers and say nothing to some players).
     spr(A_DISC, x, y, h, h, C_TEXT, a);
+    if (padMake() === MAKE_PLAYSTATION) { psShape(code, x, y, h, a); return; }
     const fs = h * 0.6;
     const tw = measureText(label, fs);
     drawText(label, x + (h - tw) / 2, y + (h - fs) / 2, fs, col(C_PANEL, a));
     return;
   }
-  if (code === 4 || code === 5 || code === 6 || code === 7) {
+  if ((code >= 4 && code <= 7) || code === 15) {
     const w = padGlyphW(code, h);
     nine(A_PANEL, x, y + h * 0.1, w, h * 0.8, h * 0.26, C_TEXT, a);
     const fs = h * 0.42;

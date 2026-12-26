@@ -16,7 +16,10 @@ Third-party material listed below keeps the terms of its source.
 - **Trees, grass clumps, tall grass and the flowering herb**: converted from Poly Haven models
   (CC0): `tree_small_02`, `island_tree_02`, `grass_medium_01`, `shrub_03`. The sources are not in
   the repository; `tools/gen/build_trees.sh` downloads and converts them.
-- **Sky**: `env/outdoor.hdr`, from the Bloom engine's Bistro example assets.
+- **Sky**: `env/outdoor.hdr`, from the Bloom engine's Bistro example assets. The desktop skies in
+  `env/real/` are made from Poly Haven panoramas (CC0) by `tools/gen/photo_sky.py`, which names them:
+  `table_mountain_2`, `kloofendal_28d_misty`, `wasteland_clouds`, `overcast_soil`, `kloppenheim_02`
+  (each the "puresky" version). `env/real/grade.png` is made by `tools/gen/photo_grade.py`.
 
 Which provider terms the generated assets depend on, and what has to be confirmed before the game
 is sold: `TERMS.md`.

@@ -21,7 +21,7 @@
 import {
   isKeyPressed, Key, loadTexture, fileExists, drawRect,
   isMouseButtonPressed, isMouseButtonDown, getMouseX, getMouseY, getMouseWheel,
-  isGamepadAvailable, isGamepadButtonPressed, getGamepadAxis, isTV,
+  isGamepadButtonPressed, getGamepadAxis, isTV,
   setMaterialReflectionProbe,
 } from 'bloom';
 import { drawTextureProRaw } from 'bloom/textures';
@@ -41,7 +41,9 @@ import * as SCORE from './score';
 import * as PROFILE from './profile';
 import * as WPN from './weapons';
 import * as UI from './ui';
+import { REAL } from './realism';
 import * as B from './binds';
+import { padPresent } from './pad';
 import * as STR from './strings';
 import { T, fmt } from './strings';
 import { MOBILE, WEB, SMALL_GPU } from './input';
@@ -389,8 +391,14 @@ export function applyQualityRung(preset: number, out: number, sun: number): void
   }
   if (!MOBILE && !WEB && SET.get(SET.SET_OUTPUT_SCALE) !== out) {
     SET.set(SET.SET_OUTPUT_SCALE, out);
-    setOutputScale(out);
+    applyOutputScale();
   }
+}
+
+/// The output scale is chosen for the whole screen. A window has a fraction of its pixels already,
+/// and half of those again was a blur, so a window is always drawn at its full size.
+function applyOutputScale(): void {
+  setOutputScale(SET.get(SET.SET_WINDOW) === 1 ? 1 : SET.get(SET.SET_OUTPUT_SCALE));
 }
 
 export function applyFrameCap(): void {
@@ -422,12 +430,13 @@ function applyLive(idx: number): void {
     applyWaterReflections();
   } else if (idx === SET.SET_WINDOW) {
     toggleFullscreen();
+    applyOutputScale();
   } else if (idx === SET.SET_MONITOR) {
     setMonitor(SET.get(SET.SET_MONITOR));
   } else if (idx === SET.SET_VSYNC || idx === SET.SET_FPS_CAP) {
     applyFrameCap();
   } else if (idx === SET.SET_OUTPUT_SCALE) {
-    setOutputScale(SET.get(SET.SET_OUTPUT_SCALE));
+    applyOutputScale();
   } else if (idx === SET.SET_RENDER_SCALE) {
     setRenderScale(SET.get(SET.SET_RENDER_SCALE));
   } else if (idx === SET.SET_SHADOWS) {
@@ -437,7 +446,7 @@ function applyLive(idx: number): void {
   } else if (idx === SET.SET_SSR) {
     setSsrEnabled(SET.get(SET.SET_SSR) !== 0);
   } else if (idx === SET.SET_SSGI) {
-    setSsgiEnabled(SET.get(SET.SET_SSGI) !== 0);
+    setSsgiEnabled(!REAL.on && SET.get(SET.SET_SSGI) !== 0);
   } else if (idx === SET.SET_BLOOM) {
     setBloomEnabled(SET.get(SET.SET_BLOOM) !== 0);
   } else if (idx === SET.SET_MOTION_BLUR) {
@@ -482,7 +491,7 @@ function pushGraphics(): void {
   setShadowsEnabled(SET.get(SET.SET_SHADOWS) !== 0);
   setSsaoEnabled(SET.get(SET.SET_SSAO) !== 0);
   setSsrEnabled(!small && SET.get(SET.SET_SSR) !== 0);
-  setSsgiEnabled(!small && SET.get(SET.SET_SSGI) !== 0);
+  setSsgiEnabled(!small && !REAL.on && SET.get(SET.SET_SSGI) !== 0);   // its probes paint blocks of false light
   setBloomEnabled(SET.get(SET.SET_BLOOM) !== 0);
   if (!small) setMotionBlurEnabled(SET.get(SET.SET_MOTION_BLUR) !== 0);
   applyLampShadows();
@@ -511,7 +520,7 @@ export function applyGraphicsSettings(): void {
   // menus and the HUD are drawn at this size, and at 720p on a 4K set they were blurred.
   if (isTV() && getPhysicalHeight() > 1200) setOutputScale(0.5);
   if (!SMALL_GPU && !WEB) {
-    setOutputScale(SET.get(SET.SET_OUTPUT_SCALE));
+    applyOutputScale();
     applyAutoRes();
     applyFrameCap();
     if (isPathTracingSupported()) setPathTracing(SET.get(SET.SET_PT));
@@ -529,7 +538,10 @@ export function applyGraphicsSettings(): void {
 /// Dynamic resolution: on, the engine steps the render scale between 0.5 and 1.0 to hold
 /// 60 Hz; off, the scale goes back to the player's own slider.
 export function applyAutoRes(): void {
-  const on = SET.get(SET.SET_AUTO_RES) !== 0;
+  // Not in the photographic look: on a GPU that misses 60 it went straight to 0.5 and, with vsync,
+  // could never climb back. At half scale thin grass blinks and everything is soft, and each step
+  // restarts the anti-aliasing. The scale is the player's own there.
+  const on = !REAL.on && SET.get(SET.SET_AUTO_RES) !== 0;
   setAutoResolution(60, on);
   if (!on) setRenderScale(SET.get(SET.SET_RENDER_SCALE));
 }
@@ -859,7 +871,7 @@ export function updateMenu(dt: number, sw: number, sh: number, uiScale: number):
 
   // --- gamepad. D-pad is discrete; the stick needs a repeat timer or one flick scrolls the
   // whole list.
-  if (isGamepadAvailable()) {
+  if (padPresent()) {
     let dv = 0, dh = 0;
     if (isGamepadButtonPressed(10)) dv = -1;
     if (isGamepadButtonPressed(11)) dv = 1;

@@ -6,14 +6,15 @@
 
 Applies the same rules as assets_bundle.py to a LISTING of assets/ (nothing is copied or
 deleted). "apple" is what release.py ships (every model as its ASTC copy, where one exists);
-"plain" is what the web and Android builds ship. Run tools/gen/compress_assets.sh first or the
+"plain" is what the web and Android builds ship. Neither column counts the desktop-only folders
+(56 MB: env/real, materials/real), which macOS and Windows ship on top. Run tools/gen/compress_assets.sh first or the
 apple column counts the plain file for any model whose ASTC copy has not been made.
 """
 import fnmatch, os, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from assets_bundle import UNUSED_MODELS, JUNK_FILES, JUNK_DIRS, ROOT
+from assets_bundle import UNUSED_MODELS, JUNK_FILES, JUNK_DIRS, DESKTOP_DIRS, ROOT
 
 A = ROOT / "assets"
 
@@ -26,7 +27,7 @@ def listing(astc):
         rel = p.relative_to(A).as_posix()
         if any(fnmatch.fnmatch(p.name, j) for j in JUNK_FILES):
             continue
-        if any(rel.startswith(d + "/") for d in JUNK_DIRS):
+        if any(rel.startswith(d + "/") for d in JUNK_DIRS + DESKTOP_DIRS):
             continue
         if any(rel.startswith(f"models/{n}") for n in UNUSED_MODELS):
             continue

@@ -17,8 +17,9 @@
 
 import {
   isKeyDown, isKeyPressed, isMouseButtonDown, isMouseButtonPressed,
-  isGamepadAvailable, isGamepadButtonDown, isGamepadButtonPressed, getGamepadAxis, Key,
+  isGamepadButtonDown, isGamepadButtonPressed, getGamepadAxis, Key,
 } from 'bloom';
+import { padPresent, padMake, MAKE_PLAYSTATION, MAKE_NINTENDO } from './pad';
 
 export const ACT_FWD = 0;
 export const ACT_BACK = 1;
@@ -196,11 +197,11 @@ export function capturePoll(): number {
     }
     return 0;
   }
-  if (!isGamepadAvailable()) return 0;
+  if (!padPresent()) return 0;
   // Start cancels on the pad (it is the pause button and is never bound to anything else).
   if (isGamepadButtonPressed(7)) { CAP[0] = -1; return 2; }
   for (let b = 0; b < 16; b++) {
-    if (b === 7) continue;
+    if (b === 7 || b === 14) continue;   // Start; Guide / PS / Home belongs to the system
     if (isGamepadButtonPressed(b)) { assign(a, true, b); CAP[0] = -1; return 1; }
   }
   for (let ax = 4; ax < 6; ax++) {
@@ -248,8 +249,35 @@ export function keyLabel(c: number): string {
   return '?';
 }
 
-/// What is printed on a pad button (the Xbox letters; the engine does not say which pad it is).
+/// What is printed on a pad button, by the make of the pad in the player's hands. The PlayStation
+/// face buttons have shapes, not letters: ui.ts draws those, and '' here says so.
 export function padLabel(c: number): string {
+  const m = padMake();
+  if (m === MAKE_PLAYSTATION) {
+    if (c >= 0 && c <= 3) return '';
+    if (c === 4) return 'L1';
+    if (c === 5) return 'R1';
+    if (c === 6) return 'CREATE';
+    if (c === 7) return 'OPTIONS';
+    if (c === 8) return 'L3';
+    if (c === 9) return 'R3';
+    if (c === 15) return 'PAD';
+    if (c === 104) return 'L2';
+    if (c === 105) return 'R2';
+  } else if (m === MAKE_NINTENDO) {
+    // Codes are positions: the bottom button is B there and the right one A.
+    if (c === 0) return 'B';
+    if (c === 1) return 'A';
+    if (c === 2) return 'Y';
+    if (c === 3) return 'X';
+    if (c === 4) return 'L';
+    if (c === 5) return 'R';
+    if (c === 6) return '-';
+    if (c === 7) return '+';
+    if (c === 104) return 'ZL';
+    if (c === 105) return 'ZR';
+  }
+  if (c === 15) return 'SHARE';
   if (c === 0) return 'A';
   if (c === 1) return 'B';
   if (c === 2) return 'X';

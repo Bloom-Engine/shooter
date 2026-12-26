@@ -11,6 +11,7 @@
 
 import { Model, createMesh, drawMeshWithMaterialInstanced, setMaterialParams } from 'bloom';
 import { readFile } from 'bloom/core';
+import { REAL, realSource } from './realism';
 import {
   compileMaterialInstancedBucket,
   createTextureArrayFromFiles, setMaterialTextureArray,
@@ -138,12 +139,17 @@ export function initVfx(): boolean {
   const pSrc = 'assets/materials/particle.wgsl';
   const dSrc = 'assets/materials/decal.wgsl';
 
+  // In the photographic look the shader works out the light on smoke, dust, blood and spray itself,
+  // so they are all alpha-blended matter there and no time-of-day factor is needed.
+  const lit = REAL.on;
+  if (lit) DAY_LIT = 1.0;
+
   // --- particle materials (one per look) ---
-  sysMat[SYS_SMOKE]  = particleMaterialFromFile(pSrc, pArr, PTEX_SMOKE, 0.9, 0.6);
+  sysMat[SYS_SMOKE]  = particleMaterialFromFile(pSrc, pArr, PTEX_SMOKE, lit ? -0.55 : 0.9, 0.6);
   sysMat[SYS_SPARK]  = particleMaterialFromFile(pSrc, pArr, PTEX_SPARK, 6.0, 0.25);
-  sysMat[SYS_BLOOD]  = particleMaterialFromFile(pSrc, pArr, PTEX_DROP,  1.1, 0.3);
+  sysMat[SYS_BLOOD]  = particleMaterialFromFile(pSrc, pArr, PTEX_DROP,  lit ? -0.16 : 1.1, 0.3);
   sysMat[SYS_FLASH]  = particleMaterialFromFile(pSrc, pArr, PTEX_FLASH, 9.0, 0.2);
-  sysMat[SYS_DUST]   = particleMaterialFromFile(pSrc, pArr, PTEX_DUST,  -DAY_LIT, 0.5);
+  sysMat[SYS_DUST]   = particleMaterialFromFile(pSrc, pArr, PTEX_DUST,  lit ? -0.48 : -DAY_LIT, 0.5);
   sysMat[SYS_SHELL]  = particleMaterialFromFile(pSrc, pArr, PTEX_SHELL, -DAY_LIT, 0.15);
   sysMat[SYS_TRACER] = particleMaterialFromFile(pSrc, pArr, PTEX_SPARK, 8.0, 0.2);
   sysMat[SYS_FIREBALL] = particleMaterial(readShader(pSrc), xArr, 0, 3.8, 0.9, 4);
@@ -151,9 +157,9 @@ export function initVfx(): boolean {
   sysMat[SYS_CHIP]     = particleMaterialFromFile(pSrc, pArr, PTEX_CHIP,  -DAY_LIT, 0.1);
   sysMat[SYS_SPLINTER] = particleMaterialFromFile(pSrc, pArr, PTEX_CHIP,  -DAY_LIT, 0.1);
   sysMat[SYS_CLOD]     = particleMaterialFromFile(pSrc, pArr, PTEX_CHIP,  -DAY_LIT, 0.15);
-  sysMat[SYS_DSMOKE]   = particleMaterialFromFile(pSrc, pArr, PTEX_SMOKE, -DAY_LIT, 0.8);
-  sysMat[SYS_WATER]    = particleMaterialFromFile(pSrc, pArr, PTEX_DROP,  1.3, 0.2);
-  sysMat[SYS_MIST]     = particleMaterialFromFile(pSrc, pArr, PTEX_SMOKE, 0.7, 0.5);
+  sysMat[SYS_DSMOKE]   = particleMaterialFromFile(pSrc, pArr, PTEX_SMOKE, lit ? -0.50 : -DAY_LIT, 0.8);
+  sysMat[SYS_WATER]    = particleMaterialFromFile(pSrc, pArr, PTEX_DROP,  lit ? -0.9 : 1.3, 0.2);
+  sysMat[SYS_MIST]     = particleMaterialFromFile(pSrc, pArr, PTEX_SMOKE, lit ? -0.8 : 0.7, 0.5);
   sysMat[SYS_TRAIL]    = particleMaterialFromFile(pSrc, pArr, PTEX_SMOKE, 2.2, 0.3);
   sysMat[SYS_ICHOR]    = particleMaterialFromFile(pSrc, pArr, PTEX_SMOKE, 2.6, 0.3);
   for (let i = 0; i < SYS_COUNT; i++) {
@@ -387,6 +393,7 @@ export function initVfx(): boolean {
 // exactly what SH-005 exists to kill, and it has already shipped wrong water
 // once.
 function readShader(path: string): string {
+  if (REAL.on) return realSource(path.indexOf('decal') >= 0 ? 'decal' : 'particle');
   return readFile(path);
 }
 

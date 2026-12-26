@@ -81,7 +81,9 @@ def build(out_exe):
     env.setdefault("INTERPROCEDURAL_OPTIMIZATION", "OFF")
     perry = env.get("PERRY", shutil.which("perry.exe") or
                     r"C:\Users\Ralph\projects\perry-main-latest\target\release\perry.exe")
-    engine = GAME.parent / "engine" / "native" / "windows" / "Cargo.toml"
+    # the engine the game links: node_modules/bloom may be a junction to another worktree than ../engine
+    linked = GAME / "node_modules" / "bloom"
+    engine = (linked if (linked / "native").exists() else GAME.parent / "engine").resolve() / "native" / "windows" / "Cargo.toml"
     print("== engine")
     run(["cargo", "build", "--release", "--manifest-path", engine], env=env)
     print("== game")
@@ -107,7 +109,7 @@ def stage(built_exe):
     print("== assets")
     shutil.copytree(GAME / "assets", app / "assets")
     # Desktop GPUs do not decode ASTC: ship the plain GLBs (as the web build does).
-    prune_assets(app / "assets", astc=False)
+    prune_assets(app / "assets", astc=False, desktop=True)
     shutil.copy2(GAME / "LICENSE", app / "LICENSE.txt")
     for leftover in ("settings.json", "profile.json", "level.txt"):
         if (app / leftover).exists():
