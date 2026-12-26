@@ -15,7 +15,7 @@
 // Perry rules: no engine calls at module scope, state in the const object.
 import {
   readFile, fileExists, setEnvClearFromHdr, setEnvIntensity, setAutoExposureKey, setColorGrade, setFilmGrain,
-  setVignette, setSunShaftReach, setCasStrength, setCutoutReconstruction, setSunAngularDiameter, setLeafTransmission,
+  setVignette, setSunShaftReach, setTaaOutlineHistory, setCasStrength, setCutoutReconstruction, setSunAngularDiameter, setLeafTransmission,
   setShadowCascadeStaggerPeriod, setBloomIntensity, setSsrViewFix, setTonemap, setColorSaturation,
 } from 'bloom/core';
 import {
@@ -61,6 +61,7 @@ export function realLook(): void {
   setBloomIntensity(0.05);
   // The sun's rays are lit air: thick over the tree line, thin over a figure three metres away.
   setSunShaftReach(W.lookNum('real_shaft_reach', 30));
+  setTaaOutlineHistory(true);   // grass and leaf edges stay whole while the camera walks
   setCasStrength(0.4);
   setShadowCascadeStaggerPeriod(3);
   setSsrViewFix(true);
