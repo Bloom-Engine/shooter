@@ -338,7 +338,21 @@ export function updatePlayerController(
   }
 
   setCharacterLinearVelocity(character, vec3(nx, ny, nz));
+  const stood = getCharacterPosition(character);
   updateCharacter(character, dt, GRAVITY);
+  // Standing still is still. The step above adds this frame's gravity, and on a slope the solver
+  // turns part of it sideways: 2 cm a second, never zero. The player could see it as a picture
+  // that was never quite sharp and outlines that trembled, because the camera follows and the
+  // temporal filter only settles when the camera rests. So a step no longer than gravity alone
+  // can make is taken back. A shove or a fall is longer and goes through.
+  if (grounded && noInput && !jumpPressed) {
+    const now = getCharacterPosition(character);
+    const sx = now.x - stood.x, sy = now.y - stood.y, sz = now.z - stood.z;
+    const fallen = 20 * dt * dt + 0.0005;
+    if (sx * sx + sz * sz < fallen * fallen && sy < fallen && sy > -fallen && isCharacterGrounded(character)) {
+      setCharacterPosition(character, stood);
+    }
+  }
 
   // Cache what the rest of the game asks about every frame (footstep cadence,
   // locomotion blend, landing dip) so nobody re-queries the character

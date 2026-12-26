@@ -382,8 +382,10 @@ function drawTop(sw: number, sh: number, k: number): void {
   y = y + 11 * k;
   if (DIR.waveIdx >= nW) return;
   if (DIR.waveBreakTimer > 0) {
-    // The tutorial holds the first countdown: a frozen number would only puzzle.
-    if (!TUTOR.tutorialActive()) UI.textCS(fmt(STR.S_WAVE_IN, DIR.waveBreakTimer.toFixed(1)), cx, y, 20 * k, UI.C_ACCENT, 240);
+    // The tutorial holds the first countdown: a frozen number would only puzzle. So does a
+    // harness, which parks the break at 9999 s (no real break is that long): its captures go
+    // into the store listing.
+    if (!TUTOR.tutorialActive() && DIR.waveBreakTimer < 1000) UI.textCS(fmt(STR.S_WAVE_IN, DIR.waveBreakTimer.toFixed(1)), cx, y, 20 * k, UI.C_ACCENT, 240);
     return;
   }
   const size = wavePlan[DIR.waveIdx];
@@ -632,7 +634,7 @@ function drawBanners(sw: number, sh: number, dt: number, k: number): void {
     UI.spr(A_FADE_H, cx - bandW / 2, y - 12 * k, bandW, 2, UI.C_ACCENT, a);
     UI.spr(A_FADE_H, cx - bandW / 2, y + 82 * k, bandW, 2, UI.C_ACCENT, a);
     const txt = fmt(STR.S_WAVE_N, '' + H[5]);
-    UI.textCS(txt, cx + (1 - tin) * 60 * k, y, 58 * k, UI.C_BRIGHT, a);
+    UI.textCS(txt, cx + (1 - tin) * 60 * k, y - 5 * k, 50 * k, UI.C_BRIGHT, a);
     const wty = H[5] >= 1 && H[5] <= wavePlan.length ? W.WAVE_TYPE[H[5] - 1] : 0;
     const bossWave = W.ARENA_INDEX === 4 && H[5] === wavePlan.length;
     const what = bossWave ? STR.S_OBJ_BOSS : (wty === W.WAVE_HOLD && W.HOLD_SITE[4] === 1 ? STR.S_OBJ_HOLD_LONG

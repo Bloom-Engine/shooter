@@ -28,11 +28,14 @@ fn vs_main(in: VertexInput) -> GlassVsOut {
 
 @fragment
 fn fs_main(in: GlassVsOut) -> @location(0) vec4<f32> {
-  let n = normalize(in.world_normal);
   let v = normalize(view.camera_pos.xyz - in.world_pos);
+  // The pane is one quad seen from both sides. From indoors its own normal points away, which read
+  // as edge-on: a full mirror of the sky, and every window a milky sheet.
+  var n = normalize(in.world_normal);
+  n = n * select(-1.0, 1.0, dot(n, v) > 0.0);
 
   // Subtle refraction — glass bends light far less than water (0.008 vs 0.04).
-  let refract_uv = clamp(in.screen_uv + n.xy * 0.008,
+  let refract_uv = clamp(in.clip_pos.xy / vec2<f32>(textureDimensions(scene_color_tex)) + n.xy * 0.008,
                          vec2<f32>(0.001), vec2<f32>(0.999));
   let refracted  = textureSampleLevel(scene_color_tex, scene_color_samp, refract_uv, 0.0).rgb;
 
@@ -46,7 +49,10 @@ fn fs_main(in: GlassVsOut) -> @location(0) vec4<f32> {
 
   // Faint cyan tint — window glass is never perfectly neutral.
   let tinted = refracted * vec3<f32>(0.92, 0.96, 0.98);
-  let glass  = mix(tinted, sky, fresnel);
+  // years of dust and rain on it, thin in the middle of the wiped patches
+  let q = vec2<f32>(in.world_pos.x + in.world_pos.z, in.world_pos.y);
+  let film = 0.5 + 0.25 * sin(q.x * 5.3 + 1.9 * sin(q.y * 3.1)) + 0.25 * sin(q.y * 7.7 + 2.3 * sin(q.x * 4.1));
+  let glass = mix(mix(tinted, sample_env(n, 6.0) * 0.35, 0.03 + 0.07 * film), sky, fresnel);
 
   // Alpha rides the Fresnel curve: face-on transparent, grazing opaque.
   let alpha = 0.25 + 0.75 * fresnel;

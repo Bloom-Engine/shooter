@@ -38,6 +38,7 @@
 
 import { encodePng, makeTexture, heightToNormal } from './png';
 import { loadRgbaExact } from './imgutil';
+import { packArm } from './pack-arm';
 import { writeFileSync, mkdirSync, existsSync } from 'fs';
 
 // 512 -> 1024. At the ~2 m tiling period these layers are authored for, 512
@@ -203,6 +204,9 @@ const LAYERS: Layer[] = [
   { name: 'terrain_grass_dry',  src: 'forrest_ground_01', sizeM: 2.0,  fn: grassDry,  bump: 2.2 },
   { name: 'terrain_dirt',       src: 'mud_forest',        sizeM: 2.35, fn: dirt,      bump: 3.5 },
   { name: 'terrain_rock',       src: 'cliff_side',        sizeM: 1.83, fn: rock,      bump: 5.0 },
+  // The desktop's photographic look (ground.wgsl): level rock and steep rock are two scans.
+  { name: 'terrain_gravel',     src: 'rock_ground_02',    sizeM: 3.0,  fn: rock,      bump: 5.0 },
+  { name: 'terrain_cliff',      src: 'rock_face_03',      sizeM: 2.7,  fn: rock,      bump: 5.0 },
 ];
 
 /// Path to one map of an external set, or null when it is not on disk.
@@ -234,7 +238,7 @@ for (const l of LAYERS) {
   } else {
     normal = heightToNormal(SIZE, SIZE, albedo, l.bump);
   }
-  writeFileSync(`assets/textures/${l.name}_normal.png`, encodePng(SIZE, SIZE, normal));
+  writeFileSync(`assets/textures/${l.name}_normal.png`, encodePng(SIZE, SIZE, packArm(normal, l.src ?? '', SIZE)));
 
   const how = diff ? `scan ${l.src} (${l.sizeM} m)` : 'PROCEDURAL fallback';
   const nhow = nor ? 'measured normal' : 'normal from luminance';

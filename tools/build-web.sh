@@ -52,6 +52,8 @@ fi
 if ! $skip_bloom; then
   echo "[1/5] Building bloom_web.wasm (wasm-pack release)..."
   (cd "$ENGINE_WEB" && wasm-pack build --target web --out-dir pkg --no-typescript --release 2>&1 | tail -3)
+  # The engine's own WebGPU backend takes its calls from a script the page loads (engine docs/webgpu-backend.md).
+  if [ -f "$ENGINE_WEB/use_bloom_gpu.py" ]; then "$PY" "$ENGINE_WEB/use_bloom_gpu.py" "$ENGINE_WEB/pkg"; fi
 else
   echo "[1/5] Skipping bloom_web build (--skip-bloom)"
 fi

@@ -20,14 +20,30 @@ python3 tools/gen/fetch_polyhaven.py grass_medium_01 shrub_03
 tree() { blender -b -P tools/blender/tree_from_scan.py -- "$@" --work $W 2>&1 | grep -E '^(LEAN|TREE|CANOPY|TRUNK|Traceback|  File|[A-Za-z]*Error)' }
 card() { blender -b -P tools/blender/plant_card.py -- "$@" 2>&1 | grep -E '^(CARD|COVERAGE|Traceback|  File|[A-Za-z]*Error)' }
 if [[ $what == all || $what == trees ]]; then
-  # An upright broadleaf, a low many-stemmed tree, and the broadleaf again, taller.
-  tree $P/tree_small_02/tree_small_02_2k.gltf assets/models/prop_tree.glb --scale 1.9 --tile 0.30 --card 0.48 \
-       --cards 720 --across 0.35 --under 0.35 --trunk-tris 6000 --branch-tris 3600 --wood 0.62 --sink 0.03
-  # (Tried at 2.6 to lift its crown: stems and leaves came out oversized. --leaf-floor does that job.)
-  tree $P/island_tree_02/island_tree_02_2k.gltf assets/models/prop_tree2.glb --scale 1.9 --tile 0.40 --card 0.48 \
-       --cards 720 --across 0.35 --under 0.35 --trunk-tris 7000 --branch-tris 3000 --sink 0.24 --wood 0.40 --wood-tint 1.0,0.86,0.70
-  tree $P/tree_small_02/tree_small_02_2k.gltf assets/models/prop_tree3.glb --scale 2.25 --tile 0.30 --card 0.48 \
-       --cards 780 --across 0.35 --under 0.35 --seed 7 --trunk-tris 6000 --branch-tris 3600 --wood 0.62 --sink 0.03
+  # An upright broadleaf, a low many-stemmed tree, and the broadleaf again, taller. Many small cards
+  # (2026-12: they were fewer and 1.6 times larger than the leaves they show, which read as painted).
+  # Then tree_airy.py opens the gaps between the leaves and darkens the inside of each crown.
+  mkdir -p $W/raw
+  tree $P/tree_small_02/tree_small_02_2k.gltf $W/raw/prop_tree.glb --scale 1.9 --tile 0.30 --card 0.35 --thick 0.14 \
+       --cards 1300 --across 0.35 --under 0.30 --trunk-tris 6000 --branch-tris 9000 --wood 0.62 --sink 0.03
+  tree $P/island_tree_02/island_tree_02_2k.gltf $W/raw/prop_tree2.glb --scale 1.9 --tile 0.40 --card 0.42 --thick 0.16 \
+       --cards 1100 --across 0.35 --under 0.30 --trunk-tris 7000 --branch-tris 8000 --sink 0.24 --wood 0.40 --wood-tint 1.0,0.86,0.70
+  tree $P/tree_small_02/tree_small_02_2k.gltf $W/raw/prop_tree3.glb --scale 2.25 --tile 0.30 --card 0.35 --thick 0.14 \
+       --cards 1500 --across 0.35 --under 0.30 --seed 7 --trunk-tris 6000 --branch-tris 9000 --wood 0.62 --sink 0.03
+  python3 tools/gen/tree_airy.py $W/raw/prop_tree.glb  assets/models/prop_tree.glb --gap 5 --deep 1.9 --thin 0.4 --shag 0.4
+  python3 tools/gen/tree_airy.py $W/raw/prop_tree2.glb assets/models/prop_tree2.glb --gap 0.8 --deep 1.4 --sky 1.6 --twigs 1 --thin 0.3 --shag 0.35
+  python3 tools/gen/tree_airy.py $W/raw/prop_tree3.glb assets/models/prop_tree3.glb --gap 5 --deep 1.9 --thin 0.4 --shag 0.4
+  # The two broadleaves' leaf pictures become twigs of single scanned leaves (tree 2 has leaf shapes already).
+  for t in "prop_tree 1" "prop_tree3 5"; do
+    n=${t% *}; cp assets/models/$n.glb $W/raw/$n.airy.glb
+    python3 tools/gen/leaf_sprays.py $W/raw/$n.airy.glb assets/models/$n.glb --side 9 --more 1.35 --seed ${t#* }
+  done
+  # The photographic look's far tree line: four trees in one picture, from art/source/far_trees. The two
+  # broadleaves are pictures of the models just built.
+  far() { blender -b --factory-startup -P tools/blender/tree_impostor.py -- $ROOT/assets/models/$1.glb $ROOT/art/source/far_trees/$2.png --albedo ${@:3} >/dev/null }
+  far prop_tree arena_tree_a
+  far prop_tree3 arena_tree_b --turn 100
+  python3 tools/gen/far_trees.py
   # The far tree-line card: the SOURCE tree (every leaf), side on, its own colours with a deep
   # ambient-occlusion shade. (tools/blender/tree_impostor.py rendered the game model before.)
   card $P/tree_small_02/tree_small_02_2k.gltf assets/textures/flora_tree.png --pick tree_small_02 --ao 0.9 --ao-min 0.22

@@ -50,16 +50,12 @@ interface Set {
 // Real-world sizes are the API's `dimensions` field, in metres. They are not
 // decoration: terrain.wgsl scales each layer by its own physical size so a
 // pebble is a pebble at 1:1 rather than whatever the shared UV scale implied.
-// NB the terrain sets fetch NO roughness map, on purpose. terrain.wgsl computes
-// roughness analytically (sod vs rock, wetter in the riverbed) because all three
-// of its texture-array slots are already spoken for — albedo, normal, and the
-// splat map in the MR slot (EN-014 caps it at three). There is nowhere to bind a
-// terrain roughness texture, so fetching one would commit ~7 MB of JPEG that
-// nothing can ever sample. The building sets DO fetch it: they have the MR slot
-// free.
+// 'arm' (occlusion, roughness, metalness) is packed into the two channels of the NORMAL
+// slices no shader reads: blue = roughness, alpha = occlusion (tools/pack-arm.ts, 2026-12).
+// All three of the terrain's texture-array slots are taken, so there is no slot of its own.
 const SETS: Set[] = [
   {
-    id: 'leafy_grass', res: '2k', maps: ['diff', 'nor_gl'], sizeM: 2.0,
+    id: 'leafy_grass', res: '2k', maps: ['diff', 'nor_gl', 'arm'], sizeM: 2.0,
     use: 'terrain layer 0 (grass_lush) — short green grass with leaf litter',
   },
   {
@@ -67,11 +63,11 @@ const SETS: Set[] = [
     use: 'terrain layer 1 (grass_dry) — pale straw, low contrast',
   },
   {
-    id: 'mud_forest', res: '2k', maps: ['diff', 'nor_gl'], sizeM: 2.35,
+    id: 'mud_forest', res: '2k', maps: ['diff', 'nor_gl', 'arm'], sizeM: 2.35,
     use: 'terrain layer 2 (dirt) — the riverbank + scattered field patches (dark wet forest mud; replaced brown_mud_dry, whose cracked pattern read as wicker on the bank)',
   },
   {
-    id: 'cliff_side', res: '2k', maps: ['diff', 'nor_gl'], sizeM: 1.83,
+    id: 'cliff_side', res: '2k', maps: ['diff', 'nor_gl', 'arm'], sizeM: 1.83,
     use: 'terrain layer 3 (rock) — stratified cliff face, steep slopes only',
   },
   {
@@ -79,20 +75,45 @@ const SETS: Set[] = [
     use: 'building walls — board-formed concrete (panel seams + tie-rod holes)',
   },
   {
-    id: 'brick_wall_006', res: '2k', maps: ['diff', 'nor_gl', 'rough'], sizeM: 3.0,
+    id: 'brick_wall_006', res: '2k', maps: ['diff', 'nor_gl', 'rough', 'arm'], sizeM: 3.0,
     use: 'building walls — red brick infill between the concrete frame',
   },
   {
-    id: 'metal_plate_02', res: '2k', maps: ['diff', 'nor_gl', 'rough'], sizeM: 2.0,
+    id: 'metal_plate_02', res: '2k', maps: ['diff', 'nor_gl', 'rough', 'arm'], sizeM: 2.0,
     use: 'building steel — window linings, awnings, downpipes',
   },
   {
-    id: 'concrete_floor_02', res: '2k', maps: ['diff', 'nor_gl', 'rough'], sizeM: 2.0,
+    id: 'concrete_floor_02', res: '2k', maps: ['diff', 'nor_gl', 'rough', 'arm'], sizeM: 2.0,
     use: 'building floors + roof terrace',
   },
-  // forrest_ground_01 (terrain layer 0) is already committed — SOURCES.md has
-  // recorded it as "downloaded for the upcoming terrain splat pass, not
-  // consumed yet" since it landed. This pass is what finally consumes it.
+  {
+    id: 'forrest_ground_01', res: '2k', maps: ['diff', 'nor_gl', 'arm'], sizeM: 2.0,
+    use: 'terrain layer 1 (grass_dry) — forest floor',
+  },
+  {
+    id: 'rock_ground_02', res: '2k', maps: ['diff', 'nor_gl', 'arm'], sizeM: 3.0,
+    use: 'photographic look: level rock (terrain_gravel) — quarry floor, tracks, shingle',
+  },
+  {
+    id: 'rock_face_03', res: '2k', maps: ['diff', 'nor_gl', 'arm'], sizeM: 2.7,
+    use: 'photographic look: steep rock (terrain_cliff) — broken face without strata',
+  },
+  {
+    id: 'concrete_layers_02', res: '2k', maps: ['diff', 'nor_gl', 'arm'], sizeM: 2.0,
+    use: 'photographic look: outer walls of the guard post (building_board) — concrete cast against boards',
+  },
+  {
+    id: 'white_plaster_02', res: '2k', maps: ['diff', 'nor_gl', 'arm'], sizeM: 1.0,
+    use: 'photographic look: plaster of inner walls and ceilings (building_plaster)',
+  },
+  {
+    id: 'rust_coarse_01', res: '2k', maps: ['diff', 'disp', 'rough'], sizeM: 0.7,
+    use: 'photographic look: rust baked onto metal props by tools/gen/detail_bake.py',
+  },
+  {
+    id: 'hessian_230', res: '2k', maps: ['diff', 'disp', 'rough'], sizeM: 0.3,
+    use: 'photographic look: weave baked onto the sandbags by tools/gen/detail_bake.py',
+  },
 ];
 
 /// Poly Haven's CDN path is derivable from (id, map, res) — no API round-trip

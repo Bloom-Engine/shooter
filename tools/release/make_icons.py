@@ -9,6 +9,10 @@
   tv-front.png         tvOS layered icon, front layer  (title, transparent)
   topshelf.png         tvOS Top Shelf        (3840x1440)
   topshelf-wide.png    tvOS Top Shelf Wide   (4640x1440)
+  store/               Microsoft Store logos: poster 720x1080 (2:3), box art 1080x1080 (1:1),
+                       tiles 300x300, 150x150, 71x71
+
+python tools/release/make_icons.py --store   makes only store/ (no macOS fonts needed).
 
 tools/release/release.py turns these into per-platform asset catalogs.
 """
@@ -19,7 +23,8 @@ OUT = Path(__file__).resolve().parents[2] / "icons"
 TITLE = "BLOOM SHOOTER"
 FONTS = ["/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf",
          "/System/Library/Fonts/Supplemental/Impact.ttf",
-         "/System/Library/Fonts/Helvetica.ttc"]
+         "/System/Library/Fonts/Helvetica.ttc",
+         str(Path(__file__).resolve().parents[2] / "assets/fonts/Rajdhani-SemiBold.ttf")]
 ORANGE = (232, 122, 44)
 BONE = (236, 230, 214)
 
@@ -62,7 +67,59 @@ def title_layer(w, h, size, y_frac=0.5, shadow=True):
     return layer
 
 
+def stacked_title(w, h, size, y_frac):
+    """The title on two lines, BLOOM over SHOOTER, for a narrow picture."""
+    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    f = font(size)
+    d = ImageDraw.Draw(layer)
+    lines = TITLE.split(" ")
+    y0 = h * y_frac - size * 0.95
+    sh = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(sh)
+    for i, wd in enumerate(lines):
+        x = (w - d.textlength(wd, font=f)) / 2
+        sd.text((x, y0 + i * size * 0.92 + size * 0.04), wd, font=f, fill=(0, 0, 0, 220))
+    layer = Image.alpha_composite(layer, sh.filter(ImageFilter.GaussianBlur(size * 0.07)))
+    d = ImageDraw.Draw(layer)
+    for i, wd in enumerate(lines):
+        x = (w - d.textlength(wd, font=f)) / 2
+        d.text((x, y0 + i * size * 0.92), wd, font=f, fill=(BONE if i == 0 else ORANGE) + (255,))
+    return layer
+
+
+def bottom_shade(img, start, strength):
+    w, h = img.size
+    grad = Image.new("L", (1, h))
+    grad.putdata([int(max(0, (y / h - start) / (1 - start)) * strength) for y in range(h)])
+    shade = Image.new("RGBA", (w, h), (0, 0, 0, 255)); shade.putalpha(grad.resize((w, h)))
+    return Image.alpha_composite(img.convert("RGBA"), shade)
+
+
+def store():
+    """Microsoft Store logos. Poster and box art carry the title; the tiles are the key icon."""
+    icon = Image.open(OUT / "icon-src.png").convert("RGB")
+    key = Image.open(OUT / "keyart-src.png").convert("RGB")
+    out = OUT / "store"
+    out.mkdir(exist_ok=True)
+    # 2:3 poster: the charge (the Colossus and its pack), title over the grass.
+    poster = bottom_shade(cover(key, 720, 1080, focus=(0.60, 0.5)), 0.55, 200)
+    poster = Image.alpha_composite(poster, stacked_title(720, 1080, 124, 0.83))
+    poster.convert("RGB").save(out / "poster-720x1080.png")
+    # 1:1 box art: the trooper facing the charge.
+    box = bottom_shade(cover(key, 1080, 1080, focus=(0.42, 0.5)), 0.60, 200)
+    box = Image.alpha_composite(box, title_layer(1080, 1080, 118, y_frac=0.86))
+    box.convert("RGB").save(out / "boxart-1080x1080.png")
+    for n in (300, 150, 71):
+        icon.resize((n, n), Image.LANCZOS).save(out / f"tile-{n}x{n}.png")
+    for p in sorted(out.glob("*.png")):
+        print("store/" + p.name, Image.open(p).size)
+
+
 def main():
+    import sys
+    if "--store" in sys.argv:
+        store()
+        return
     icon = Image.open(OUT / "icon-src.png").convert("RGB")
     key = Image.open(OUT / "keyart-src.png").convert("RGB")
     icon.resize((1024, 1024), Image.LANCZOS).save(OUT / "icon-1024.png")
@@ -81,6 +138,7 @@ def main():
         base.convert("RGB").save(OUT / name)
     for p in sorted(OUT.glob("*.png")):
         print(p.name, Image.open(p).size)
+    store()
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ import {
   fileExists,
   setProfilerEnabled, getProfilerOverlay, getProfilerFrameHistory,
   splatImpulse, setMaterialParams,
-  compileMaterialFromFile, loadMaterial,
+  compileMaterial, compileMaterialFromFile, loadMaterial,
 } from 'bloom';
 import { drawText, measureText } from './ui-text';
 import {
@@ -31,11 +31,12 @@ import {
   setEnvIntensity, setAutoExposure, setAutoExposureKey, setFog, setSunShafts, setWind,
   setVolumetricFog, setVolumetricFogLight,
   setCloudShadows, setTonemap, setColorSaturation, setDepthOfField, setMotionBlurEnabled,
-  setAutoResolution, getPhysicalWidth, getPhysicalHeight,
-  setTaaEnabled, setRenderScale, setOutputScale, setCasStrength,
+  setAutoResolution, getPhysicalWidth, getPhysicalHeight, setOutputScale,
+  setTaaEnabled, setRenderScale, getRenderScale, setCasStrength,
   setPresentMode, setSsgiEnabled, setSsaoEnabled, setSsrEnabled,
   setPathTracing, isPathTracingSupported,
   setShadowsEnabled, setBloomEnabled, setShadowDistance, setShadowCascadeStagger, isLowTierGpu, getRendererCapabilities,
+  setMaxTextureSize,
   writeFile, readFile, setCrashReportPath,
 } from 'bloom/core';
 import { addPointLight, addPointLightWithShadow, enableShadows, setLocalLightShadows } from 'bloom/scene';
@@ -96,7 +97,7 @@ import {
   KIND_SCALE, KIND_Y_OFF, KIND_SPEED, KIND_HP, KIND_MELEE, DRETCH_HIT_FLASH,
   enScale, enElite,
   AI_WINDUP, AI_FLINCH, AI_STRIKE_WIND, AI_STRIKE_HIT, AI_STRIKE_REC,
-  KIND_POOL, KIND_SLOT0, MAX_ENEMIES,
+  KIND_HX, KIND_POOL, KIND_SLOT0, MAX_ENEMIES,
   STRIKE_WINDUP, ATTACK_HIT_T, KIND_HEIGHT, KIND_RANGED, RANGED_WINDUP,
   enStrikeSeq, enPoseX, enPoseY, enPoseZ, enPoseYaw, enPosed,
   enHitDX, enHitDZ, enHitK, enDeathClip, enDeathVX, enDeathVZ, enDeathVY, enDeathLift,
@@ -118,10 +119,15 @@ import * as WPN from './weapons';
 import * as MIX from './audio-mix';
 import * as SFX from './sfx';
 import * as SET from './settings';
+import { setModelFoliageWindField } from 'bloom/models';
+import { REAL, initRealism, realSource, realLook, realFoliage, realLens } from './realism';
+import { padLost, updatePadExtras, pretendPad, forceMake } from './pad';
+import { PT, padTestStep } from './padtest';
+import * as AT from './autotune';
 import * as SCORE from './score';
 import {
   initMenus, menuOpen, openPause, openMain, closeMenu, updateMenu, drawMenu, currentMenu, MENU_NONE,
-  applyGraphicsSettings, openResults, setResultsTime, openSettingsTab, openLevels, openCredits,
+  applyGraphicsSettings, applyWaterReflections, applyQualityRung, applyFrameCap, applyAutoRes, openResults, setResultsTime, openSettingsTab, openLevels, openCredits,
   openArmory, openRecord, armoryWeapon,
   selectRow, MENU_RESULTS, menuRow, menuTab,
 } from './menu';
@@ -138,13 +144,23 @@ import {
 // an alias so the height-sampling call sites read the same as they always have.
 import * as T from './world-runtime';
 import { terrainHeightAt } from './terrain';
+import { buildShade, SHADE_N } from './shade';
 import { initNav, surfaceHeightAt } from './nav';
 import { initFlow, flowBlockedAt } from './flow';
 
 // Borderless fullscreen at the monitor's native resolution (the engine
 // resizes its swapchain + all render targets on the WM_SIZE this triggers).
 // The 1024×640 size is the windowed-mode fallback the engine restores to.
-initWindow(1024, 640, 'Bloom Shooter', true);
+// `--window 1` opens a 1280 x 720 window instead, for this launch only: a harness then leaves the
+// rest of the screen usable. Read from argv directly, like --game-tier below.
+let windowedRun = false;
+if (!MOBILE && !WEB) {
+  for (let i = 0; i < process.argv.length - 1; i++) {
+    if (process.argv[i] === '--window' && process.argv[i + 1] === '1') windowedRun = true;
+  }
+}
+if (windowedRun) initWindow(1280, 720, 'Bloom Shooter', false);
+else initWindow(1024, 640, 'Bloom Shooter', true);
 // SH-069: the low tier (input.ts TIER) is the engine's answer, known from here on.
 TIER[0] = isLowTierGpu() ? 1 : 0;
 // SH-068: an older Apple GPU is the mid tier (tier.ts midTier). Its adapter is "Apple A12Z GPU"
@@ -193,6 +209,18 @@ initInput();
 // audio volumes, FOV, shake). A missing file is a first run, not an error.
 const FIRST_RUN = !fileExists('settings.json');
 SET.loadSettings();
+// The texture cap must be set before the first model loads (the engine applies it at decode).
+// 4096 px textures with mips are 85 MB each, and the models carry about 6.4 GB of them as
+// authored; at 2048 that is a quarter, which a 4 GB card or an integrated GPU sharing system
+// memory can hold. Changing the TEXTURES row therefore applies at the next start.
+// `--textures 0|1|2`: 1024, 2048 or full size for this launch (from argv: cliArg is not ready yet).
+for (let i = 0; i < process.argv.length - 1; i++) {
+  if (process.argv[i] !== '--textures') continue;
+  if (process.argv[i + 1] === '0') SET.override(SET.SET_TEXTURES, 0);
+  else if (process.argv[i + 1] === '1') SET.override(SET.SET_TEXTURES, 1);
+  else if (process.argv[i + 1] === '2') SET.override(SET.SET_TEXTURES, 2);
+}
+setMaxTextureSize(SET.TEXTURE_CAPS[SET.get(SET.SET_TEXTURES)]);
 // A first run on a desktop panel past six megapixels starts at 75% output resolution. At
 // native, the passes that run at output resolution (anti-aliasing, sharpening, the final
 // composite, the HUD) cost about 8 ms of a 16.7 ms frame on an M1 Max at 3456 x 2168;
@@ -249,6 +277,8 @@ function cliScaleOverride(name: string, idx: number): void {
 }
 cliScaleOverride('--render-scale', SET.SET_RENDER_SCALE);
 cliScaleOverride('--output-scale', SET.SET_OUTPUT_SCALE);
+// `--dynres 0`: the render scale stays put for this launch (a frame-rate or flicker comparison).
+if (cliArg('--dynres') === '0') SET.override(SET.SET_AUTO_RES, 0);
 // `--shadows 0|1` turns the sun's shadows off or on for this launch (an A/B, mostly on a phone).
 const cliShadows = cliArg('--shadows');
 if (cliShadows === '0') SET.override(SET.SET_SHADOWS, 0);
@@ -262,6 +292,10 @@ else if (cliPt === 'prog' || cliPt === '1') SET.override(SET.SET_PT, 1);
 else if (cliPt === 'rt' || cliPt === '2') SET.override(SET.SET_PT, 2);
 // `--monitor 0|1|2|3` opens this launch on that display (the DISPLAY row of the video settings
 // is the lasting choice).
+// The window is already open the way --window asked, so no toggle at boot (menu.ts).
+if (windowedRun) SET.override(SET.SET_WINDOW, 0);
+// An output scale chosen for a full 4K screen leaves a small window a quarter of its pixels: a blur.
+if (windowedRun && cliArg('--output-scale') === '') SET.override(SET.SET_OUTPUT_SCALE, 1);
 const cliMonitor = cliArg('--monitor');
 if (cliMonitor === '0') SET.override(SET.SET_MONITOR, 0);
 else if (cliMonitor === '1') SET.override(SET.SET_MONITOR, 1);
@@ -311,6 +345,40 @@ const cliPerfSpin = cliArg('--spin') === '1';
 // `const X = false` and a source edit; tools/check.sh drives them now. A harness run never
 // banks a score or a profile (see `DIR.bank` below).
 const HARNESS = cliArg('--harness');
+// Auto-tune (autotune.ts): pick the best graphics settings this PC holds the frame rate with.
+// It runs on the title screen on a first run, when the settings file was tuned on a different
+// GPU (a new graphics card, or the file copied from another PC), with `--recalibrate 1`, and
+// from the DETECT BEST SETTINGS row. Never under another harness or over a command-line output
+// scale. A file from before the GPU was recorded keeps its settings and only records it: the
+// player chose them. `./main --harness autotune` runs it, logs every rung and quits (it saves
+// nothing; add `--autotune-easy 1` to walk UP the ladder on a slow GPU, for a test).
+// GPU_ID: vendor * 65536 + device from the engine's adapter report (read once, at load).
+const GPU_ID = [0];
+if (!MOBILE && !WEB) {
+  const capsAdapter: any = getRendererCapabilities().adapter;
+  if (capsAdapter) {
+    const gv: number = capsAdapter.vendor_id;
+    const gd: number = capsAdapter.device_id;
+    if (gv > 0 || gd > 0) GPU_ID[0] = gv * 65536 + gd;
+    console.log('[autotune] GPU ' + capsAdapter.name + ' (' + capsAdapter.device_type + ') id ' + GPU_ID[0]);
+  }
+}
+const AUTOTUNE_HARNESS = HARNESS === 'autotune';
+const atShot = [0];
+if (!MOBILE && !WEB && GPU_ID[0] !== 0 && cliArg('--output-scale') === ''
+    && (HARNESS === '' || AUTOTUNE_HARNESS)) {
+  const storedGpu = SET.get(SET.SET_GPU_ID);
+  // Panels up to 1440 lines start at High native, larger ones at High 75%.
+  const startRung = getPhysicalHeight() <= 1440 ? 1 : 2;
+  if (cliArg('--autotune-easy') === '1') AT.setEasy();
+  if (AUTOTUNE_HARNESS || FIRST_RUN || cliArg('--recalibrate') === '1'
+      || (storedGpu !== 0 && storedGpu !== GPU_ID[0])) {
+    AT.request(startRung);
+  } else if (storedGpu === 0) {
+    SET.set(SET.SET_GPU_ID, GPU_ID[0]);
+    SET.saveSettings();
+  }
+}
 const cliAudioTest = cliArg('--audiotest');
 const AUDIOTEST = cliAudioTest === 'orbit' || cliAudioTest === 'flyby' || cliAudioTest === 'river';
 const audioTestMode = cliAudioTest === 'orbit' ? 1 : (cliAudioTest === 'flyby' ? 2 : 0);
@@ -536,7 +604,9 @@ const SKY_FILES = ['assets/env/outdoor.hdr', 'assets/env/outdoor_afternoon.hdr',
                    'assets/env/outdoor_mist.hdr', 'assets/env/outdoor_dusk.hdr',
                    'assets/env/outdoor_night.hdr'];
 const SKY_VARIANT = Math.max(0, Math.min(4, Math.floor(W.lookNum('sky_variant', 0))));
-setEnvClearFromHdr(SKY_FILES[SKY_VARIANT]);
+// The photographic look brings its own sky (src/realism.ts). `--classic 1` keeps the old picture.
+initRealism(!SMALL_GPU && !WEB && !LOW_TIER && cliArg('--classic') !== '1');
+if (!REAL.on) setEnvClearFromHdr(SKY_FILES[SKY_VARIANT]);
 // Phase 3.5: each arena has its own time of day. The world file's `look` entity carries what the
 // engine's environment block has no field for; the fallbacks are the old noon values.
 // sky 0 = the HDR panorama, 1 = the engine's physical sky steered by the world's sun direction.
@@ -595,8 +665,8 @@ function vfogWanted(): boolean {
 }
 function applyFogMedium(on: boolean): void {
   vfogLive = on;
-  const dens0 = W.lookNum('fog_density', 0.016);
-  const shafts0 = W.lookNum('shafts', 0.18);
+  const dens0 = REAL.on ? W.lookNum('real_fog', W.lookNum('fog_density', 0.016)) : W.lookNum('fog_density', 0.016);
+  const shafts0 = REAL.on ? W.lookNum('real_shafts', W.lookNum('shafts', 0.18)) : W.lookNum('shafts', 0.18);
   setFog(W.ENV_FOG_R, W.ENV_FOG_G, W.ENV_FOG_B, on ? W.lookNum('vfog_fog_density', dens0) : dens0,
          W.lookNum('fog_height', -0.6), W.lookNum('fog_falloff', 6.0));
   if (!SMALL_GPU && !WEB) {
@@ -623,7 +693,11 @@ applyFogMedium(vfogWanted());
 // One number for the whole scene's wind: the grass sway, the tree bend (EN-041),
 // the cloud drift (EN-040) and the leaf-rustle bed (SH-001) all read it.
 const WIND_AMP = 0.10;
-setWind(0.85, 0.50, WIND_AMP, 1.6);
+// The photographic look moves its trees by the engine's wind field, where the number is the weather's
+// strength (0 still .. 1 a storm) and not metres; its grass and plants take a fifth of it as metres.
+const REAL_WIND = 0.35;
+// `--wind 0`: a dead calm for this launch, so that what still moves in a still picture is a fault.
+setWind(0.85, 0.50, cliArg('--wind') === '0' ? 0 : (REAL.on ? REAL_WIND : WIND_AMP), 1.6);
 // EN-040 — opt the world into the cloud deck the sky is already drawing, so a
 // shadow crossing the field has a cloud above it. Before this, the sky, the
 // grass and the terrain each carried a private noise field: the ground darkened
@@ -658,6 +732,7 @@ setRenderScale(0.75);
 // Not on the Apple TV either: the pass is one more read of the whole 1080p surface on an A12
 // (2.4 ms of its frame, PERFPASS cas_pass 2026-11-16); at strength 0 the engine skips it.
 if (!MOBILE && !TV) setCasStrength(0.45);
+realLook();
 // 2026-07-06 fullscreen-lag investigation: the Lumen SW-GI camera-follow
 // bakes (SDF clipmap + WSRC) used to re-run as single full-volume
 // dispatches whenever the view moved — a 1-2.4 s GPU stall every ~5 s of
@@ -776,6 +851,11 @@ applyGraphicsSettings();
 const cliLampShadows = cliArg('--lamp-shadows');
 if (!SMALL_GPU && !WEB && cliLampShadows === '0') setLocalLightShadows(0, 0);
 if (!SMALL_GPU && !WEB && cliLampShadows === '1') setLocalLightShadows(4, 512);
+// `--shadow-stagger 0|1`: the far two sun cascades on alternate frames or every frame, for this
+// launch only (an A/B; the presets decide otherwise, menu.ts applyShadowStagger).
+const cliStagger = cliArg('--shadow-stagger');
+if (cliStagger === '0') setShadowCascadeStagger(false);
+if (cliStagger === '1') setShadowCascadeStagger(true);
 // --dbg-off (see the CLI block above) applies after the persisted settings
 // so it always wins for the launch it was asked for.
 if (cliDbgOff === 'shadows') setShadowsEnabled(false);
@@ -863,7 +943,10 @@ const treeVariants = [
 // leaves flutter fast at the tips.
 // 0.5 since the grown trees (2026-11): they are about half again as tall and wide as the old
 // ones, and the bend grows with height squared.
-for (let i = 0; i < treeVariants.length; i++) setModelFoliageWind(treeVariants[i], 0.5);
+for (let i = 0; i < treeVariants.length; i++) {
+  if (REAL.on) setModelFoliageWindField(treeVariants[i], 1.0);
+  else setModelFoliageWind(treeVariants[i], 0.5);
+}
 // A leaf card seen edge on is a streak; the engine thins it out as it turns (engine EN-071). The
 // trees carry cards in three orientations (tools/blender/tree_from_scan.py), so from any side
 // two of them are left to see.
@@ -876,6 +959,7 @@ setCutoutEnvSpecular(0.2);
 // every cascade every frame. Measured before switching on - see docs/tickets.md
 // SH-013.
 setFoliageShadowMotion(FOLIAGE_SHADOW_MOTION);
+realFoliage();
 // All tree GLBs are 2 primitives: bark (trunk and every branch), then the leaf cards.
 const TREE_GLB_PARTS = 3;   // trunk, branches, leaves (tools/blender/tree_from_scan.py)
 // Front-to-back draw order for the forest (see the draw loop). Flat arrays,
@@ -1188,7 +1272,7 @@ bootStage(BOOT_TERRAIN);
 // Android draws the ground with a lighter shader (same inputs, a fraction of the texture
 // taps: assets/materials/terrain_mobile.wgsl says what it leaves out). Every other platform
 // keeps terrain.wgsl.
-const matTerrain = compileMaterialFromFile(
+const matTerrain = REAL.on ? compileMaterial(realSource('ground')) : compileMaterialFromFile(
   (LOW_TIER || MID_TIER) ? 'assets/materials/terrain_mobile.wgsl' : 'assets/materials/terrain.wgsl', 'opaque');
 
 // SH-009 — four splat layers + their normals, as texture ARRAYS. The layer
@@ -1210,8 +1294,8 @@ const matTerrain = compileMaterialFromFile(
   // A layer whose normal is missing gets a flat one; the array just needs the
   // slice to exist.
   const authored = W.TERRAIN_SPLAT_COUNT > 0;
-  const albedoPaths = new Array<string>(4);
-  const normalPaths = new Array<string>(5);
+  const albedoPaths = new Array<string>(REAL.on ? 5 : 4);
+  const normalPaths = new Array<string>(REAL.on ? 6 : 5);
   const fallback = [
     'assets/textures/terrain_grass_lush_albedo.png',
     'assets/textures/terrain_grass_dry_albedo.png',
@@ -1226,6 +1310,16 @@ const matTerrain = compileMaterialFromFile(
   // SH-010's detail normal rides slice 4 of the normal array. It used to occupy
   // the MR slot, which the splat map now needs — there are only three (EN-014).
   normalPaths[4] = 'assets/textures/terrain_detail_normal.png';
+  if (REAL.on) {
+    // The photographic look has two scans for rock: a broken face on what is steep (in the rock
+    // layer's place) and gravel on what is level. One cliff laid flat showed its strata as stripes.
+    if (albedoPaths[3] === 'assets/textures/terrain_rock_albedo.png') {
+      albedoPaths[3] = 'assets/textures/terrain_cliff_albedo.png';
+      normalPaths[3] = 'assets/textures/terrain_cliff_normal.png';
+    }
+    albedoPaths[4] = 'assets/textures/terrain_gravel_albedo.png';
+    normalPaths[5] = 'assets/textures/terrain_gravel_normal.png';
+  }
 
   const albedoArr = createTextureArrayFromFiles(albedoPaths, TEX_ARRAY_FORMAT_SRGB, 11);   // full chain for 2048 (4 aliased at range)
   // Normals MUST be linear — sRGB-decoding an encoded normal corrupts it.
@@ -1234,11 +1328,15 @@ const matTerrain = compileMaterialFromFile(
   // The splat map: one RGBA8 texel per terrain cell, built once at load from the
   // painted weights. Linear, no mips — it is data, not a picture, and a mip
   // chain would bleed one layer's coverage into its neighbour's at distance.
-  const splatArr = createTextureArrayFromTexels(
-    W.TERRAIN_SPLAT_DATA, W.TERRAIN_SPLAT_TEXELS,
-    W.TERRAIN_SPLAT_W, W.TERRAIN_SPLAT_H, 1,
-    TEX_ARRAY_FORMAT_LINEAR, 1,
-  );
+  // (The photographic look's ground reads a second slice, the contact shade; shade.ts enlarges the
+  // splat to its size, since an array's slices are all one size.)
+  const splatArr = REAL.on
+    ? createTextureArrayFromTexels(buildShade(), SHADE_N * SHADE_N * 2, SHADE_N, SHADE_N, 2, TEX_ARRAY_FORMAT_LINEAR, 1)
+    : createTextureArrayFromTexels(
+      W.TERRAIN_SPLAT_DATA, W.TERRAIN_SPLAT_TEXELS,
+      W.TERRAIN_SPLAT_W, W.TERRAIN_SPLAT_H, 1,
+      TEX_ARRAY_FORMAT_LINEAR, 1,
+    );
 
   if (matTerrain > 0 && albedoArr > 0) {
     setMaterialTextureArray(matTerrain, TEXTURE_ARRAY_ALBEDO, albedoArr);
@@ -1337,6 +1435,37 @@ if (W.WATER_COUNT > 0) {
   TERRAIN_PARAMS[20] = 9999; TERRAIN_PARAMS[21] = 0.01;
 }
 if (matTerrain > 0) setMaterialParams(matTerrain, TERRAIN_PARAMS);
+// The photographic look: the same numbers, the shade map's place (32..35), and the soft shade under
+// the Trooper and the six nearest creatures (36..63: x, z, radius, strength), rewritten every frame.
+const GROUND_PARAMS = new Array<number>(64);
+for (let i = 0; i < 64; i++) GROUND_PARAMS[i] = i < 32 ? TERRAIN_PARAMS[i] : 0;
+{
+  const wide = W.TERRAIN_CELL_SIZE * W.TERRAIN_SAMPLE_COUNT;
+  GROUND_PARAMS[32] = 1 / wide;
+  GROUND_PARAMS[33] = 0.5 / W.TERRAIN_SAMPLE_COUNT - W.TERRAIN_ORIGIN_X / wide;
+  GROUND_PARAMS[34] = 1 / wide;
+  GROUND_PARAMS[35] = 0.5 / W.TERRAIN_SAMPLE_COUNT - W.TERRAIN_ORIGIN_Z / wide;
+}
+function shadeUnder(slot: number, x: number, y: number, z: number, radius: number): void {
+  const lift = Math.max(0, y - terrainHeightAt(x, z));
+  const o = 36 + slot * 4;
+  GROUND_PARAMS[o] = x; GROUND_PARAMS[o + 1] = z; GROUND_PARAMS[o + 2] = radius;
+  GROUND_PARAMS[o + 3] = 0.62 * Math.max(0, 1 - lift / 0.9);
+}
+function shadePeople(px: number, py: number, pz: number): void {
+  if (!REAL.on || matTerrain <= 0) return;
+  shadeUnder(0, px, py, pz, 0.46);
+  let n = 1;
+  for (let i = 0; i < MAX_ENEMIES && n < 7; i++) {
+    if (enAlive[i] !== 1) continue;
+    const dx = enX[i] - px, dz = enZ[i] - pz;
+    if (dx * dx + dz * dz > 1200) continue;
+    shadeUnder(n, enX[i], enY[i], enZ[i], 0.62 * KIND_HX[enKind[i]]);
+    n = n + 1;
+  }
+  for (; n < 7; n++) GROUND_PARAMS[36 + n * 4 + 3] = 0;
+  setMaterialParams(matTerrain, GROUND_PARAMS);
+}
 // Per-mesh collider from userData.collider === 'box'.
 for (let i = 0; i < W.MESH_COUNT; i++) {
   if (W.MESH_COLLIDER[i] === 1) {
@@ -1573,6 +1702,8 @@ WPN.initWeapons();
 
 
 initEnvironment();
+// The water probe exists only now; applyGraphicsSettings ran before it (WATER REFLECTIONS).
+applyWaterReflections();
 initFlora(LOW_TIER_TREE_DIST);
 
 // SH-051 — build the vertical-navigation tables (walkable building boxes + the
@@ -1630,6 +1761,7 @@ let dbgShadow = true;
 // Called once at startup — these are cheap, always-on stylistic passes.
 setVignette(W.lookNum('vignette', 0.4), 0.55);    // darken frame edges
 setFilmGrain(0.018);       // barely-there noise — 0.05+ reads as heavy speckle
+realLens();
 // Android (the low tier, SH-069): the final composite runs at the screen's full resolution, and
 // on a Pixel 4a it cost 10 ms; the sharpen alone is five taps a pixel. Off there.
 if (LOW_TIER) {
@@ -1725,6 +1857,9 @@ let aitestDone = false;
 // from this game does not survive a redirect on Windows. Dormancy contract as
 // ever: MUST be false in shipped builds.
 const MENUTEST = HARNESS === 'menutest';
+// PADTEST - presses every control of a pretend controller (the engine's injection) in the menus and
+// in a run and logs what the game made of it (padtest.ts). Not a test of a real pad.
+const PADTEST = HARNESS === 'padtest';
 let menuTestLog = '';
 let menuTestDone = false;
 let mtJump = 0;
@@ -1816,7 +1951,7 @@ const P2BOT = HARNESS === 'p2bot';
 //   3 take limit  4 yaw of the take  5 weapon asked for (-1 none)  6 lines tried so far
 const SS = [0, -1, 0, cliArg('--shots') === '8' ? 8 : cliArg('--shots') === '24' ? 24
   : cliArg('--shots') === '32' ? 32 : 16, 0, -1, 0];
-let storeHideHud = false;
+let storeHideHud = cliArg('--no-hud') === '1';   // for clean pictures: the menu's arena cards
 /// How open the line from (x, z) along yaw is, 2.5..22 m out: higher is better.
 function storeLineScore(x: number, z: number, yaw: number): number {
   const fx = Math.sin(yaw), fz = -Math.cos(yaw);
@@ -2074,6 +2209,8 @@ const SCENE_VIEWS_04 = [
   6.0, -12.6, -1.57, 0.10, 0.2, // west room, looking away from the partition: Trooper and a stalker, the lamp behind the wall at their backs (SH-065)
   13.4, -7.3, -0.785, 0.12, -1, // outside, between the work light at 14.7, -6.4 and the house's south wall
   16, 2, -1.45, -0.02, -1,      // toward the setting sun across the yard (lit fog)
+  1.6, 6.6, -1.05, 0.04, -1,    // the lorry wreck, close, nose and driver's side
+  -5.2, 1.6, 2.35, 0.04, -1,    // the lorry wreck, close, from behind
 ];
 const SCENE_VIEWS_05 = [
   0, 31, 0.0, 0.14, -1,         // spawn, on the rim, into the pit
@@ -2108,6 +2245,7 @@ for (let i = 0; i < 12; i++) {
   SCENE_VIEWS_WALK[i * 5 + 3] = GRASS_WALK[5];
   SCENE_VIEWS_WALK[i * 5 + 4] = -1;
 }
+const HOLD_CAM = [0, 0, 0, 0, 0, 0, 0, 0];   // where `--hold` pins the camera
 const SCENE_VIEWS = GRASSWALK ? SCENE_VIEWS_WALK : W.WORLD_ID === 'arena_03' ? SCENE_VIEWS_03
   : (W.WORLD_ID === 'arena_04' ? SCENE_VIEWS_04
   : (W.WORLD_ID === 'arena_05' ? SCENE_VIEWS_05
@@ -2183,7 +2321,8 @@ const grassAbMax = [0, 0];
 // `DRAWSWEEP <what is left out> gpu_ms cpu_ms wall_ms`; the difference to `none` is its price.
 const DRAWSWEEP = HARNESS === 'drawsweep';
 const DRAWSWEEP_FRAMES = 135;   // the profiler keeps 120 frames: the average is all this stage
-const DRAWSWEEP_NAMES = ['none', 'grass', 'flora', 'trees', 'stattrees', 'props', 'house', 'terrain',
+// `--sweep none,flora` times only those.
+const DRAWSWEEP_NAMES = cliArg('--sweep') !== '' ? cliArg('--sweep').split(',') : ['none', 'grass', 'flora', 'trees', 'stattrees', 'props', 'house', 'terrain',
   'water', 'shadows', 'ssao', 'bloom', 'taa', 'scale035', 'scale025', 'none'];
 let drawSweepT0 = 0;
 let drawSweepDone = false;
@@ -2237,7 +2376,7 @@ let perfMsB = 0;
 let perfMsC = 0;
 let perfMsD = 0;
 let perfMsE = 0;
-// Phones and tablets: the phase times summed over a perftest window, printed as one PERFPH line
+// The phase times summed over a perftest window, printed as one PERFPH line
 // with it (begin = loop-around incl. present, A..D as above, end = E; [5] counts the frames), to
 // see where a phone's frame goes.
 const PERF_PH = [0, 0, 0, 0, 0, 0, 0];
@@ -2858,6 +2997,33 @@ function gameFrame(_hostDt: number): void {
 
   const input = readInput(dtReal);
   testFrame = testFrame + 1;
+  if (AT.active()) {
+    const act = AT.update(getTime(), GS.gameState === 0);
+    if (act === AT.ACT_APPLY) {
+      // Timed with no cap, no vsync and a fixed resolution, or every rung reads the same.
+      setPresentMode(3);
+      setTargetFPS(400);
+      setAutoResolution(60, false);
+    }
+    if (act !== AT.ACT_NONE) {
+      const r = AT.current();
+      applyQualityRung(AT.rungPreset(r), AT.rungOut(r), AT.rungSun(r));
+    }
+    if (act === AT.ACT_FINISH) {
+      applyFrameCap();
+      applyAutoRes();
+      let line = '[autotune] title fps by rung:';
+      for (let i = 0; i < AT.RUNG_COUNT; i++) {
+        if (AT.fpsOf(i) >= 0) line = line + ' ' + i + '=' + AT.fpsOf(i).toFixed(1);
+      }
+      console.log(line + ' -> rung ' + AT.current() + ' (preset ' + AT.rungPreset(AT.current())
+        + ', output ' + AT.rungOut(AT.current()).toFixed(2)
+        + (AT.rungSun(AT.current()) === 0 ? ', sun shadows off)' : ')'));
+      if (AUTOTUNE_HARNESS) { closeWindow(); return; }
+      SET.set(SET.SET_GPU_ID, GPU_ID[0]);
+      SET.saveSettings();
+    }
+  }
   // The LIT FOG settings row (see applyFogMedium).
   vfogFrame = testFrame;
   if (vfogWanted() !== vfogLive) applyFogMedium(!vfogLive);
@@ -3014,7 +3180,8 @@ function gameFrame(_hostDt: number): void {
   // Esc / Start opens the pause menu mid-fight; the sim freezes (dt = 0 above)
   // but the world keeps rendering behind the dim, so you can see what you
   // paused. Audio keeps running deliberately — a silent pause is jarring.
-  if (input.pausePressed && GS.gameState === 1 && !GS.gameOver && !DIR.gameWon) {
+  // A controller that goes away mid-fight (flat battery, cable out) pauses as well.
+  if ((input.pausePressed || (padLost() && input.padActive)) && GS.gameState === 1 && !GS.gameOver && !DIR.gameWon) {
     // Only OPENS the pause menu. With a menu already up, Esc / Start belong to it (back out of
     // a sub-screen, resume from the pause list): closing here would drop the player from the
     // settings straight into the fight.
@@ -3022,6 +3189,16 @@ function gameFrame(_hostDt: number): void {
       openPause();
       enableCursor();
     }
+  }
+  updatePadExtras(GS.gameState === 1 && !GS.gameOver && !DIR.gameWon && !menuOpen(),
+                  SET.get(SET.SET_VIBRATION) !== 0, WPN.currentWeapon(), GS.playerHP / PLAYER_HP_MAX,
+                  BND.padCode(BND.ACT_FIRE), BND.padCode(BND.ACT_AIM));
+  if (PADTEST) {
+    if (testFrame === 5) pretendPad(true);
+    PT[0] = currentMenu(); PT[1] = menuRow(); PT[2] = GS.gameState; PT[3] = WPN.currentWeapon();
+    PT[4] = menuTab(); PT[5] = WPN.currentAmmo();
+    DIR.waveBreakTimer = 9999; GS.playerHP = PLAYER_HP_MAX;
+    if (padTestStep(testFrame, input)) { closeWindow(); return; }
   }
   // MENUTEST — see the harness block above. Injects into the engine's own key
   // state, so updateMenu() reads it exactly as it reads a real player.
@@ -3135,9 +3312,9 @@ function gameFrame(_hostDt: number): void {
       SET.set(SET.SET_CAPTIONS, 1);
     }
     if (f === g0 + 338) takeScreenshot('shooter_ui_15_hud_hit.png');
-    if (f === g0 + 345) { SET.set(SET.SET_CAPTIONS, 0); uiShotPad = true; UIK.setPalette(1); WPN.beginReload(); GS.hitMarkT = 0.2; GS.hitMarkCrit = 1; }
+    if (f === g0 + 345) { SET.set(SET.SET_CAPTIONS, 0); uiShotPad = true; forceMake(1); UIK.setPalette(1); WPN.beginReload(); GS.hitMarkT = 0.2; GS.hitMarkCrit = 1; }
     if (f === g0 + 362) takeScreenshot('shooter_ui_16_hud_pad_reload.png');
-    if (f === g0 + 370) { uiShotPad = false; UIK.setPalette(0); GS.waveBonusT = 3.4; GS.waveBonus = 420; GS.unlockBannerT = 4.0; }
+    if (f === g0 + 370) { uiShotPad = false; forceMake(-1); UIK.setPalette(0); GS.waveBonusT = 3.4; GS.waveBonus = 420; GS.unlockBannerT = 4.0; }
     if (f === g0 + 395) takeScreenshot('shooter_ui_17_hud_banners.png');
     if (f === g0 + 400) { GS.waveBonusT = 0; GS.unlockBannerT = 0; openPause(); }
     if (f === g0 + 440) takeScreenshot('shooter_ui_18_pause.png');
@@ -3357,7 +3534,7 @@ function gameFrame(_hostDt: number): void {
         + ' max_ms=' + (perfDtMax * 1000).toFixed(1)
         + ' alive=' + countAlive()
         + ' wave=' + DIR.waveIdx);
-      if (MOBILE && PERF_PH[5] > 0) {
+      if (PERF_PH[5] > 0) {
         const k = 1 / PERF_PH[5];
         console.log('PERFPH begin=' + (PERF_PH[0] * k).toFixed(1) + ' sim=' + (PERF_PH[1] * k).toFixed(1)
           + ' logic=' + (PERF_PH[2] * k).toFixed(1) + ' draw3d=' + (PERF_PH[3] * k).toFixed(1)
@@ -3912,10 +4089,30 @@ function gameFrame(_hostDt: number): void {
     if (testFrame === 20 && GS.gameState === 0) { startRun(); cursorLocked = true; }
     GS.playerHP = PLAYER_HP_MAX;
     DIR.waveBreakTimer = 9999;
-    const nViews = SCENE_VIEWS.length / 5;
-    const vi = Math.floor((testFrame - 30) / 50);
+    // `--view N` takes one view only (a run of half a minute less).
+    const oneView = cliArg('--view');
+    const nViews = oneView === '' ? SCENE_VIEWS.length / 5 : parseInt(oneView) + 1;
+    // With `--hold 1` that view stands still for 100 more frames and is pictured every fifth:
+    // what differs between those pictures (add `--wind 0`) flickers. `--hold 2` pictures every frame.
+    const holdArg = cliArg('--hold');
+    const hold = oneView !== '' && holdArg !== '';
+    const step = holdArg === '1' ? 5 : 1;
+    const vf = hold ? Math.max(30, testFrame - 100) : testFrame;
+    if (hold && testFrame === 72) for (let i = 2; i < 8; i++) HOLD_CAM[i] = CAM[i];
+    if (hold && testFrame > 72 && testFrame < 130) for (let i = 2; i < 8; i++) CAM[i] = HOLD_CAM[i];
+    // `--hold 3`: the same frames while walking sideways and forward at 2 m/s (30 frames a second).
+    if (cliArg('--hold') === '3' && testFrame > 72 && testFrame < 130) {
+      const w = (testFrame - 72) * 0.047;
+      CAM[2] += w; CAM[5] += w; CAM[4] += w; CAM[7] += w;
+    }
+    if (hold && testFrame >= 80 && testFrame < 80 + 10 * step && (testFrame - 80) % step === 0) {
+      takeScreenshot(shotPath('shooter_hold_' + ((testFrame - 80) / step) + '.png'));
+      console.log('HOLD cam ' + CAM[2].toFixed(3) + ' ' + CAM[3].toFixed(3) + ' ' + CAM[4].toFixed(3)
+        + ' scale ' + getRenderScale().toFixed(2));
+    }
+    const vi = Math.floor((vf - 30) / 50) + (oneView === '' ? 0 : parseInt(oneView));
     if (testFrame >= 30 && vi < nViews) {
-      const ph = (testFrame - 30) % 50;
+      const ph = hold && testFrame < 130 ? testFrame - 30 : (vf - 30) % 50;
       const vx = SCENE_VIEWS[vi * 5], vz = SCENE_VIEWS[vi * 5 + 1];
       const vy = SCENE_VIEWS[vi * 5 + 4];
       if (ph === 0) setPlayerPosition(vec3(vx, (vy < 0 ? terrainHeightAt(vx, vz) : vy) + 1.2, vz));
@@ -4518,6 +4715,7 @@ function gameFrame(_hostDt: number): void {
     if (wadingAt(pp.x, pp.y + PLAYER_MODEL_Y_OFFSET, pp.z)) PL_WET[0] = WET_TIME;
     else if (PL_WET[0] > 0) PL_WET[0] = PL_WET[0] - dt;
     const plWet = Math.floor(255 * (1 - 0.28 * Math.min(1, PL_WET[0] / (WET_TIME * 0.6))));
+    shadePeople(pp.x, pp.y + PLAYER_MODEL_Y_OFFSET, pp.z);
     drawModel(mdlPlayer, vec3(pp.x, pp.y + PLAYER_MODEL_Y_OFFSET, pp.z),
               PLAYER_SCALE, plWet >= 254 ? WHITE : { r: plWet, g: plWet, b: plWet, a: 255 });
     if (playerGrounded()) drawContact(pp.x, pp.y + PLAYER_MODEL_Y_OFFSET, pp.z, 1.7, 0.50);
@@ -4718,7 +4916,8 @@ function gameFrame(_hostDt: number): void {
     // Hit flash lerps the KIND tint toward red, so the adv dragoon stays
     // recognisably violet even while flashing.
     const bT = KIND_TINTO[k];
-    const f = enFlashT[i] > 0 ? enFlashT[i] / DRETCH_HIT_FLASH : 0;
+    // (The photographic look only flushes it: the hit marker and the blood already say it was hit.)
+    const f = (enFlashT[i] > 0 ? enFlashT[i] / DRETCH_HIT_FLASH : 0) * (REAL.on ? 0.22 : 1);
     if (wadingAt(enX[i], enY[i], enZ[i])) EN_WET[i] = WET_TIME;
     else if (EN_WET[i] > 0) EN_WET[i] = EN_WET[i] - dt;
     const wetK = 1 - 0.30 * Math.min(1, EN_WET[i] / (WET_TIME * 0.6));
@@ -4898,6 +5097,14 @@ function gameFrame(_hostDt: number): void {
   // SH-038 — the pause / settings menu draws LAST so it sits over the HUD.
   drawMenu(sw, sh);
   drawArenaNotice(sw, sh);
+  if (AT.measuring() && GS.gameState === 0) {
+    UIK.textCS(STR.T(STR.S_AUTOTUNE_NOTE), sw / 2, sh * 0.955, 20, UIK.C_ACCENT, 230);
+    // The harness keeps one picture of the notice over the title (drawn this frame).
+    if (AUTOTUNE_HARNESS && AT.current() === 3 && atShot[0] === 0) {
+      atShot[0] = 1;
+      takeScreenshot('shooter_autotune.png');
+    }
+  }
 
   // Diagnostic HUD — helps verify input is reaching the game. The desktop
   // version is a full-width bar along the bottom, which on a phone lands
@@ -5009,7 +5216,7 @@ function gameFrame(_hostDt: number): void {
     perfMsC = (perfTC - perfTB) * 1000;
     perfMsD = (perfTD - perfTC) * 1000;
     perfMsE = (perfPrevEnd - perfTD) * 1000;
-    if (MOBILE) {
+    if (PERFTEST) {
       PERF_PH[0] += perfMsBegin; PERF_PH[1] += perfMsA; PERF_PH[2] += perfMsB;
       PERF_PH[3] += perfMsC; PERF_PH[4] += perfMsD; PERF_PH[5] += 1; PERF_PH[6] += perfMsE;
     }

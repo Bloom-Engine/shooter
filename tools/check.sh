@@ -71,7 +71,7 @@ fi
 # Sets RAN (seconds) and ENDED (1 = it left by itself).
 run() {
   local name=$1 max=$2; shift 2
-  ./main --harness "$name" "$@" > "$OUT/$name.log" 2>&1 &
+  ./main --harness "$name" --window 1 "$@" > "$OUT/$name.log" 2>&1 &
   local pid=$!
   RAN=0; ENDED=1
   while kill -0 $pid 2>/dev/null; do
@@ -131,6 +131,14 @@ PY
     if [ "$BADN" = 0 ] && [ "$OKN" -ge 20 ]; then pass "menus: $OKN of $OKN checks"
     else fail "menus: $BADN of $((OKN + BADN)) checks wrong"; grep -E "want" tools/.testout/menutest.txt | head -30; fi
   fi
+fi
+
+echo "== controller (padtest)"
+run padtest 90
+if clean padtest; then
+  SUM=$(grep -a "^PADSUM" "$OUT/padtest.log" | tail -1 | tr -d '\r')
+  if [ -n "$SUM" ] && ! grep -a -q "^PAD WRONG" "$OUT/padtest.log"; then pass "controller: $SUM"
+  else fail "controller: ${SUM:-no PADSUM line after ${RAN}s}"; grep -a "^PAD WRONG" "$OUT/padtest.log" | head -30; fi
 fi
 
 if [ $BOT = 1 ]; then

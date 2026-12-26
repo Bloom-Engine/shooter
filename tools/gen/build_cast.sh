@@ -18,6 +18,10 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 want=("$@")
 on() { [[ ${#want[@]} -eq 0 ]] || [[ " ${want[*]} " == *" $1 "* ]]; }
+hide() {   # a dull hide, a shell with some gloss, dirt on the feet (once, on the finished model)
+  python3 tools/gen/sky_occlusion.py 0.40 "assets/models/$1.glb"
+  python3 tools/gen/gear_wear.py "assets/models/$1.glb" "assets/models/$1.glb" --creature --sky 0.7
+}
 creature() {   # name height "run phrase" "attack phrase" ["phrase of a superseded attack to drop"]
   on "$1" || return 0
   echo "== $1"
@@ -28,6 +32,7 @@ creature() {   # name height "run phrase" "attack phrase" ["phrase of a supersed
   # Plan 2.6: fingers, toe tips and the head tip come off (66 joints -> 23), so the engine's 1024
   # joint matrices per frame hold a swarm. The claws then stay in their bind pose, spread open.
   python3 tools/gen/strip_joints.py "assets/models/$1.glb" "assets/models/$1.glb"
+  hide "$1"
 }
 # Skitter and Bruiser: second, more forceful attack takes (their first came out as a guard pose).
 creature enemy_skitter  0.8 "scurries forward"              "Furious melee attack"      "lunges forward and attacks"
@@ -44,6 +49,7 @@ if on enemy_matriarch; then
   tools/gen/make_character.sh enemy_matriarch 4.5 --rename "Hit=death,Strides forward=c_run,Raises both arms=c_attack" \
     --trim "slash=1.0:2.6,death=0.4:4.7" --loop "c_run" --active "c_attack" --drop-clips "run_upstairs"
   python3 tools/gen/strip_joints.py assets/models/enemy_matriarch.glb assets/models/enemy_matriarch.glb
+  hide enemy_matriarch
 fi
 if on player_trooper; then
   echo "== player_trooper"
@@ -54,4 +60,7 @@ if on player_trooper; then
     --loop "run,walk,walk_back,strafe_left,strafe_right,sprint,crouch_walk" \
     --active "roll,hit_front,hit_back" --trim "death_back=0.3:3.2,death_front=0.3:3.2" \
     --drop-clips "old_crouch_walk,old_walk,old_idle,old_crouch_idle,jump,swap,reload"
+  # Matte cloth, satin plates, dried mud. It wants the occlusion map sky_occlusion.py adds, and runs once.
+  python3 tools/gen/sky_occlusion.py 0.40 assets/models/player_trooper.glb
+  python3 tools/gen/gear_wear.py assets/models/player_trooper.glb assets/models/player_trooper.glb
 fi

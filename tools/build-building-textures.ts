@@ -38,6 +38,7 @@
 
 import { encodePng, makeTexture } from './png';
 import { loadRgbaExact } from './imgutil';
+import { packArm } from './pack-arm';
 import { writeFileSync, mkdirSync, existsSync } from 'fs';
 
 // 1024 -> 2048 (2026-11, photoreal pass): the 2k scans at full resolution.
@@ -54,6 +55,9 @@ const SLICES: Slice[] = [
   { name: 'building_wall', src: 'brick_wall_006', sizeM: 3.0, what: 'walls (brick infill)' },
   { name: 'building_slab', src: 'concrete_floor_02', sizeM: 2.0, what: 'floors, roof terrace, and the concrete frame/trim' },
   { name: 'building_metal', src: 'metal_plate_02', sizeM: 2.0, what: 'steel window linings, awnings, pipes' },
+  // the desktop's photographic look only (assets/materials/real/house.wgsl)
+  { name: 'building_board', src: 'concrete_layers_02', sizeM: 2.0, what: 'guard post walls, outside' },
+  { name: 'building_plaster', src: 'white_plaster_02', sizeM: 1.0, what: 'plaster of inner walls and ceilings' },
 ];
 
 function srcMap(id: string, map: string): string | null {
@@ -92,11 +96,12 @@ for (let i = 0; i < SLICES.length; i++) {
   const normal = nor
     ? loadRgbaExact(nor, SIZE).rgba
     : makeTexture(SIZE, SIZE, () => FLAT_NORMAL);
-  writeFileSync(`assets/textures/${s.name}_normal.png`, encodePng(SIZE, SIZE, normal));
+  writeFileSync(`assets/textures/${s.name}_normal.png`, encodePng(SIZE, SIZE, packArm(normal, s.src, SIZE)));
 
   // Roughness is greyscale in the source. Stored to all three channels and read
   // as `.g` in the shader, matching the glTF ORM convention (G = roughness) so
   // the slot means the same thing it means everywhere else in the engine.
+  if (!rough && diff) { console.log(`wrote ${s.name}_albedo/_normal.png — ${s.what}`); continue; }   // packed in the normal slice
   const rgh = rough
     ? loadRgbaExact(rough, SIZE).rgba
     : makeTexture(SIZE, SIZE, () => FLAT_ROUGH);
